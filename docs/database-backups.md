@@ -30,7 +30,7 @@ A database backup isn't restored from inside the portal: if the database is lost
 
 1. **Make the new database.** A new RDS PostgreSQL 17 database (or any Postgres). Run `supabase/schema.sql` from the version of the code that made the backup (the backup's list on the Backup tab shows its database version, e.g. 0044). **Don't** run the seed: the backup brings its own accounts.
 2. **Create the storage buckets** if they're lost too: four private S3 buckets (pictures, login archives, audio, database backups; see `S3_*` in `operations.md`).
-3. **Load the backup** from your copy of the project folder (with `npm ci` done), using the new database's connection string (its RDS endpoint name, port 5432). The certificate is checked as on the site (`DATABASE_SSL`); `sslmode=disable` in the string is only for a local database without SSL:
+3. **Load the backup** from your copy of the project folder (with `npm ci` done), using the new database's connection string (its RDS endpoint name, port 5432). The certificate is checked as on the site (`DATABASE_SSL`); for a local database without SSL use `DATABASE_SSL=off` (localhost only) or `sslmode=disable` in the string:
 
    ```bash
    DATABASE_URL="postgresql://ycc_db_admin:…@ycc-….eu-west-2.rds.amazonaws.com:5432/ycc" npm run restore-database -- ycc-database-2026-11-06-0130-daily.json.gz

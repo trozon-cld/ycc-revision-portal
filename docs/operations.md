@@ -9,7 +9,7 @@ First-time setup is in the main `README.md` ("Getting started"). This page cover
 | Setting | What it is |
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string: the site's login `ycc_portal` (`supabase/limited-login.sql`), the RDS endpoint name (not an IP address), port 5432. No `sslmode` in it (removed before connecting). |
-| `DATABASE_SSL` | Optional. `verify` (default): the connection is encrypted and the server's certificate and name are checked against AWS's RDS certificates (`lib/db/aws-rds-ca.mjs`). `no-verify`: encrypted only, for another provider; logs a warning. A failed check logs "Database: the server's certificate couldn't be verified (…)". |
+| `DATABASE_SSL` | Optional. `verify` (default): the connection is encrypted and the server's certificate and name are checked against AWS's RDS certificates (`lib/db/aws-rds-ca.mjs`). `no-verify`: encrypted only, for another provider; logs a warning. `off`: no encryption, only for PostgreSQL on the same computer (`localhost`, e.g. the local dev database); anywhere else it's ignored with a warning and `verify` applies. A failed check logs "Database: the server's certificate couldn't be verified (…)". |
 | `DATABASE_SSL_CA_FILE` | Optional. Another provider's certificate file, used instead of AWS's. |
 | `DATABASE_POOL_MAX` | Optional. Connections per running copy of the site (default 10; 1–3 on serverless hosting; Amplify: 3). |
 | `TRUSTED_PROXY_HOPS` | Optional. Which `X-Forwarded-For` entry is the visitor, counted from the end (default 1, the last). Hosts add the address they saw at the end; earlier entries can be faked. Amplify: 2 (CloudFront adds one entry); ECS: 1. Check it on Office Network → "Addresses seen by the server". |
