@@ -31,6 +31,8 @@ export const LANGUAGE_KIND_LABELS: Record<LanguageKind, string> = { page: "Text 
 export type LanguageFilters = {
   search: string;
   chapterId: string | null;
+  // Only this Handbook's items; null for every Handbook.
+  handbookNo: number | null;
   language: string | null;
   need: LanguageNeed | null;
   kind: LanguageKind | null;
@@ -147,6 +149,10 @@ function where(filters: LanguageFilters, params: unknown[]): string {
   if (filters.chapterId) {
     params.push(filters.chapterId);
     parts.push(`x.chapter_id = $${params.length}`);
+  }
+  if (filters.handbookNo !== null) {
+    params.push(filters.handbookNo);
+    parts.push(`x.chapter_id in (select id from chapters where handbook_no = $${params.length})`);
   }
   if (filters.kind) {
     params.push(filters.kind);

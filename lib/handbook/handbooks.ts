@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { firstParam } from "@/lib/params";
 import { SHARED_HANDBOOK } from "./structure";
 
 // Each test area uses one Handbook (0045). General and Specialist share Handbook 1; another test area can have its own
@@ -19,6 +20,12 @@ export async function loadHandbooks(db: Db): Promise<Handbook[]> {
   );
   const handbooks = rows.map((row) => ({ no: row.no, name: joinNames(row.names), own: row.no !== SHARED_HANDBOOK }));
   return handbooks.some((handbook) => !handbook.own) ? handbooks : [{ no: SHARED_HANDBOOK, name: "Shared", own: false }, ...handbooks];
+}
+
+// The Handbook a page's ?handbook= names; null when there is none or it isn't one of these.
+export function handbookFromParam(handbooks: Handbook[], value: string | string[] | undefined): Handbook | null {
+  const no = firstParam(value);
+  return handbooks.find((handbook) => String(handbook.no) === no) ?? null;
 }
 
 // For queries with a section or chapter as `s`: the names behind its own Handbook, null for the shared one.

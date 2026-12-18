@@ -41,7 +41,7 @@ export type BankRow = {
 
 // `label` as candidates see it; `fullLabel` (section: `group`) names the Handbook too when it isn't the shared one.
 export type ChapterOption = { id: string; label: string; fullLabel: string };
-export type SectionOptions = { id: string; label: string; group: string; chapters: ChapterOption[] };
+export type SectionOptions = { id: string; label: string; group: string; handbookNo: number; chapters: ChapterOption[] };
 
 const NUMBERED_CHAPTERS = `
   numbered as (
@@ -130,12 +130,13 @@ export async function listChapterOptions(): Promise<SectionOptions[]> {
     section_id: string;
     section_position: number;
     section_title: string;
+    handbook_no: number;
     own: string[] | null;
     chapter_id: string | null;
     chapter_title: string | null;
     number: number | null;
   }>(
-    `select s.id as section_id, s.position as section_position, s.title as section_title, ${OWN_HANDBOOK_SQL} as own,
+    `select s.id as section_id, s.position as section_position, s.title as section_title, s.handbook_no, ${OWN_HANDBOOK_SQL} as own,
             c.id as chapter_id, c.title as chapter_title,
             case when c.id is null then null
                  else row_number() over (partition by c.id is null, s.handbook_no order by s.position, c.position)::int end as number
@@ -148,7 +149,7 @@ export async function listChapterOptions(): Promise<SectionOptions[]> {
     let section = sections.at(-1);
     if (!section || section.id !== row.section_id) {
       const label = `${sectionLetter(row.section_position)} · ${row.section_title}`;
-      section = { id: row.section_id, label, group: taggedSection(label, own), chapters: [] };
+      section = { id: row.section_id, label, group: taggedSection(label, own), handbookNo: row.handbook_no, chapters: [] };
       sections.push(section);
     }
     if (row.chapter_id && row.number !== null) {

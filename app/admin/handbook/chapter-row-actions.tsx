@@ -22,11 +22,10 @@ import type { TestAreaOption } from "@/lib/handbook/test-types";
 import { TITLE_MAX_LENGTH } from "@/lib/limits";
 import { countOf } from "@/lib/format";
 import { ChapterTestTypeChoice, type ChapterLinking } from "./chapter-test-type-choice";
-import type { HandbookOption, SectionOption } from "./section-row-actions";
+import type { SectionOption } from "./section-row-actions";
 
-type NewChapterProps = { sections: SectionOption[]; testAreas: TestAreaOption[]; handbooks: HandbookOption[] };
-
-export function NewChapterButton({ sections, testAreas, handbooks }: NewChapterProps) {
+// Sections and test areas of the Handbook the page is open on.
+export function NewChapterButton({ sections, testAreas }: { sections: SectionOption[]; testAreas: TestAreaOption[] }) {
   return (
     <PanelButton label="New chapter" title="New chapter">
       {(close) =>
@@ -40,14 +39,14 @@ export function NewChapterButton({ sections, testAreas, handbooks }: NewChapterP
             </div>
           </div>
         ) : (
-          <NewChapterForm sections={sections} testAreas={testAreas} handbooks={handbooks} onClose={close} />
+          <NewChapterForm sections={sections} testAreas={testAreas} onClose={close} />
         )
       }
     </PanelButton>
   );
 }
 
-function NewChapterForm({ sections, testAreas, handbooks, onClose }: NewChapterProps & { onClose: () => void }) {
+function NewChapterForm({ sections, testAreas, onClose }: { sections: SectionOption[]; testAreas: TestAreaOption[]; onClose: () => void }) {
   const [sectionId, setSectionId] = useState("");
   const section = sections.find((option) => option.id === sectionId);
   return (
@@ -56,14 +55,10 @@ function NewChapterForm({ sections, testAreas, handbooks, onClose }: NewChapterP
         <input id="new-chapter-title" name="title" type="text" required maxLength={TITLE_MAX_LENGTH} className={inputClass} />
       </Field>
       <Field id="new-chapter-section" label="Section" hint="It's added at the end of this section.">
-        <SectionSelect id="new-chapter-section" options={sections} handbooks={handbooks} value={sectionId} onChange={setSectionId} />
+        <SectionSelect id="new-chapter-section" options={sections} value={sectionId} onChange={setSectionId} />
       </Field>
       {/* Keyed by section, so switching sections starts the choice afresh. */}
-      <ChapterTestTypeChoice
-        key={sectionId}
-        testAreas={section ? testAreas.filter((testArea) => testArea.handbookNo === section.handbookNo) : testAreas}
-        linking={section ? { label: section.label, linkedToAll: section.linkedToAll } : null}
-      />
+      <ChapterTestTypeChoice key={sectionId} testAreas={testAreas} linking={section ? { label: section.label, linkedToAll: section.linkedToAll } : null} />
     </ActionForm>
   );
 }
@@ -417,28 +412,17 @@ function MoveToSectionField({ id, options, from }: { id: string; options: Sectio
   );
 }
 
-type SectionSelectProps = { id: string; options: SectionOption[]; handbooks?: HandbookOption[]; value: string; onChange: (value: string) => void };
-
-// Grouped by Handbook when there is more than one, as letters and titles can repeat.
-function SectionSelect({ id, options, handbooks = [], value, onChange }: SectionSelectProps) {
-  const choices = (list: SectionOption[]) =>
-    list.map((option) => (
-      <option key={option.id} value={option.id}>
-        {option.label}
-      </option>
-    ));
+function SectionSelect({ id, options, value, onChange }: { id: string; options: SectionOption[]; value: string; onChange: (value: string) => void }) {
   return (
     <select id={id} name="sectionId" required value={value} onChange={(event) => onChange(event.target.value)} className={inputClass}>
       <option value="" disabled>
         Choose a section
       </option>
-      {handbooks.length > 1
-        ? handbooks.map((handbook) => (
-            <optgroup key={handbook.no} label={handbook.name}>
-              {choices(options.filter((option) => option.handbookNo === handbook.no))}
-            </optgroup>
-          ))
-        : choices(options)}
+      {options.map((option) => (
+        <option key={option.id} value={option.id}>
+          {option.label}
+        </option>
+      ))}
     </select>
   );
 }

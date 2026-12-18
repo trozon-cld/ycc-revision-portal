@@ -9,16 +9,16 @@ import { createSection, deleteSection, moveSection, renameSection, setSectionLin
 
 const LINKING_HINT = "Each chapter in it is in every test type's book (like A–D). Leave unticked for chapters that belong to one test type each (like E).";
 
-export type SectionOption = { id: string; label: string; linkedToAll: boolean; handbookNo: number };
-export type HandbookOption = { no: number; name: string };
+export type SectionOption = { id: string; label: string; linkedToAll: boolean };
 
-// The Handbook is asked for only when there is more than one.
-export function NewSectionButton({ handbooks }: { handbooks: HandbookOption[] }) {
+// `handbook`: the one the page is open on; null while there is only one.
+export function NewSectionButton({ handbook }: { handbook: { no: number; name: string } | null }) {
   return (
     <PanelButton label="New section" title="New section" variant="secondary">
       {(close) => (
         <ActionForm
           action={createSection}
+          hidden={handbook ? { handbookNo: String(handbook.no) } : undefined}
           submitLabel="Add section"
           pendingLabel="Adding…"
           successMessage="Section added."
@@ -28,21 +28,12 @@ export function NewSectionButton({ handbooks }: { handbooks: HandbookOption[] })
           <Field id="new-section-title" label="Section title" hint="It's added at the end. You can move it afterwards.">
             <input id="new-section-title" name="title" type="text" required maxLength={TITLE_MAX_LENGTH} className={inputClass} />
           </Field>
-          {handbooks.length > 1 && (
-            <Field id="new-section-handbook" label="Handbook">
-              <select id="new-section-handbook" name="handbookNo" required defaultValue="" className={inputClass}>
-                <option value="" disabled>
-                  Choose a Handbook
-                </option>
-                {handbooks.map((handbook) => (
-                  <option key={handbook.no} value={handbook.no}>
-                    {handbook.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+          {handbook && (
+            <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-ink ring-1 ring-slate-200">
+              It goes in the <strong className="font-medium">{handbook.name}</strong> Handbook.
+            </p>
           )}
-          <LinkingCheckbox id="new-section-linked" defaultChecked={false} perHandbook={handbooks.length > 1} />
+          <LinkingCheckbox id="new-section-linked" defaultChecked={false} perHandbook={handbook !== null} />
         </ActionForm>
       )}
     </PanelButton>

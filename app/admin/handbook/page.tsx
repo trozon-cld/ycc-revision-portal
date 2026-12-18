@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
-import { Fragment } from "react";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/guard";
 import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
 import { pool } from "@/lib/db/pool";
-import { loadHandbooks } from "@/lib/handbook/handbooks";
+import { handbookFromParam, loadHandbooks } from "@/lib/handbook/handbooks";
 import { loadTestAreas, loadChapterTestTypeIds, type TestAreaOption } from "@/lib/handbook/test-types";
-import { CHAPTER_NUMBER, HANDBOOK_ORDER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, HANDBOOK_ORDER, chapterNumber, handbookPath, sectionLetter } from "@/lib/handbook/structure";
 import { Badge } from "@/components/admin/badge";
+import { PageTabs } from "@/components/admin/page-tabs";
 import { PageHeader } from "@/components/admin/page-header";
-import { buttonClass, linkClass } from "@/components/admin/styles";
+import { buttonClass } from "@/components/admin/styles";
 import { Cell, Row, Table } from "@/components/admin/table";
 import { countOf } from "@/lib/format";
+import { handbookScope } from "@/lib/content/preview";
 import { ChapterRowActions, NewChapterButton } from "./chapter-row-actions";
 import { NewSectionButton, SectionRowActions, type SectionOption } from "./section-row-actions";
 import { loadStructureLockView } from "@/lib/handbook/structure-lock";
@@ -42,8 +43,9 @@ interface ChapterRow {
   studying: number;
 }
 
-export default async function HandbookPage() {
+export default async function HandbookPage({ searchParams }: PageProps<"/admin/handbook">) {
   await requireRole(CONTENT_EDITORS);
+  const params = await searchParams;
 
   const [{ rows: sections }, { rows: chapters }, testAreas, chapterTestTypes, lock, handbooks] = await Promise.all([
     pool.query<SectionRow>(`select id, position, title, linked_to_all, handbook_no from sections order by handbook_no, position`),
@@ -68,23 +70,27 @@ export default async function HandbookPage() {
     loadStructureLockView(),
     loadHandbooks(pool),
   ]);
+  // One Handbook at a time, on tabs when there is more than one.
   const several = handbooks.length > 1;
+  const handbook = handbookFromParam(handbooks, params.handbook) ?? handbooks[0];
+  const own = sections.filter((section) => section.handbook_no === handbook.no);
+  const chapterCount = chapters.filter((chapter) => own.some((section) => section.id === chapter.section_id)).length;
+  const usingIt = testAreas.filter((testArea) => testArea.handbookNo === handbook.no);
 
-  const sectionOptions: SectionOption[] = sections.map((section) => ({
+  const options: SectionOption[] = own.map((section) => ({
     id: section.id,
     label: `${sectionLetter(section.position)} · ${section.title}`,
     linkedToAll: section.linked_to_all,
-    handbookNo: section.handbook_no,
   }));
 
   return (
     <>
       <PageHeader
         title="Handbook"
-        description={`${countOf(sections.length, "section")} · ${countOf(chapters.length, "chapter")}`}
+        description={`${countOf(own.length, "section")} · ${countOf(chapterCount, "chapter")}`}
         actions={
           <>
-            <Link href="/admin/handbook/preview" className={buttonClass("secondary")}>
+            <Link href={handbook.own ? `/admin/handbook/preview?testType=${handbookScope(handbook.no)}` : "/admin/handbook/preview"} className={buttonClass("secondary")}>
               Preview book
             </Link>
             <Link href={LANGUAGES_MANAGE_PATH} className={buttonClass("secondary")}>
@@ -92,58 +98,34 @@ export default async function HandbookPage() {
             </Link>
             {!lock.locked && (
               <>
-                <NewSectionButton handbooks={handbooks} />
-                <NewChapterButton sections={sectionOptions} testAreas={testAreas} handbooks={handbooks} />
+                <NewSectionButton handbook={several ? handbook : null} />
+                <NewChapterButton sections={options} testAreas={usingIt} />
               </>
             )}
           </>
         }
       />
 
-      <StructureLockBar lock={lock} />
-
       {several && (
-        <nav aria-label="Handbooks" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          {handbooks.map((handbook) => (
-            <a key={handbook.no} href={`#handbook-${handbook.no}`} className={linkClass}>
-              {handbook.name}
-            </a>
-          ))}
-        </nav>
+        <PageTabs label="Handbooks" tabs={handbooks.map((item) => ({ href: handbookPath(item.no), label: item.name }))} current={handbookPath(handbook.no)} />
       )}
 
-      {handbooks.map((handbook) => {
-        const own = sections.filter((section) => section.handbook_no === handbook.no);
-        const list = (
-          <HandbookSections
-            sections={own}
-            options={sectionOptions.filter((option) => option.handbookNo === handbook.no)}
-            chapters={chapters}
-            testAreas={testAreas.filter((testArea) => testArea.handbookNo === handbook.no)}
-            chapterTestTypes={chapterTestTypes}
-            locked={lock.locked}
-            perHandbook={several}
-          />
-        );
-        if (!several) return <Fragment key={handbook.no}>{list}</Fragment>;
-        const chapterCount = chapters.filter((chapter) => own.some((section) => section.id === chapter.section_id)).length;
-        return (
-          <section key={handbook.no} id={`handbook-${handbook.no}`} aria-labelledby={`handbook-${handbook.no}-heading`} className="mb-10 scroll-mt-20">
-            <div className="mb-4 border-b border-slate-300 pb-2">
-              <h2 id={`handbook-${handbook.no}-heading`} className="text-lg font-semibold text-ink [overflow-wrap:anywhere]">
-                {handbook.name}
-              </h2>
-              <p className="text-sm text-slate-600">{`${countOf(own.length, "section")} · ${countOf(chapterCount, "chapter")}`}</p>
-            </div>
-            {list}
-          </section>
-        );
-      })}
+      <StructureLockBar lock={lock} />
+
+      <HandbookSections
+        sections={own}
+        options={options}
+        chapters={chapters}
+        testAreas={usingIt}
+        chapterTestTypes={chapterTestTypes}
+        locked={lock.locked}
+        perHandbook={several}
+      />
     </>
   );
 }
 
-// One Handbook's sections and chapters. With more than one Handbook each has its own heading above.
+// One Handbook's sections and chapters.
 function HandbookSections({
   sections,
   options,
@@ -163,7 +145,6 @@ function HandbookSections({
   perHandbook: boolean;
 }) {
   const testTypeTotal = testAreas.reduce((sum, testArea) => sum + testArea.testTypes.length, 0);
-  const Heading = perHandbook ? "h3" : "h2";
   return (
     <>
       {sections.length === 0 && (
@@ -184,9 +165,9 @@ function HandbookSections({
             <section key={section.id} aria-labelledby={headingId}>
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <Heading id={headingId} className="text-base font-semibold text-ink [overflow-wrap:anywhere]">
+                  <h2 id={headingId} className="text-base font-semibold text-ink [overflow-wrap:anywhere]">
                     {label}
-                  </Heading>
+                  </h2>
                   <p className="text-sm text-slate-600">
                     {countOf(sectionChapters.length, "chapter")}
                     {section.linked_to_all && " · In every test type"}

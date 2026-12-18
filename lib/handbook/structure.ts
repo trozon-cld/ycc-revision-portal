@@ -11,6 +11,9 @@ export const MAX_SECTIONS = 26;
 export const SHARED_HANDBOOK = 1;
 export const MAX_HANDBOOK_NO = 32767;
 
+// The Handbook page opened on one Handbook; the shared one is its default.
+export const handbookPath = (no: number) => (no === SHARED_HANDBOOK ? "/admin/handbook" : `/admin/handbook?handbook=${no}`);
+
 // For queries with `chapters c join sections s`: Handbook order, a chapter's place in it, and its
 // fixed number within its own Handbook.
 export const HANDBOOK_ORDER = "s.handbook_no, s.position, c.position";

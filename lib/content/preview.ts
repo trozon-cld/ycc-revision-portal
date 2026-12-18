@@ -14,7 +14,11 @@ import { resolveMedia } from "./pages";
 // The book as the reader shows it, for the admin preview: every chapter or one, in Handbook order;
 // optionally only a test type's chapters (numbered in that book, as candidates see it), and only what candidates see.
 
-export type PreviewScope = { chapterId: string | null; testTypeId: string | null; includeDrafts: boolean };
+// handbookNo: only that Handbook's chapters (ignored with a test type, whose book is in one Handbook).
+export type PreviewScope = { chapterId: string | null; testTypeId: string | null; includeDrafts: boolean; handbookNo?: number | null };
+
+// The Book Preview's "As test type" value for every test type of one Handbook.
+export const handbookScope = (no: number) => `handbook-${no}`;
 export type PreviewBook = {
   pages: BookPageData[];
   media: ResolvedMedia;
@@ -68,9 +72,10 @@ export async function loadPreviewBook(
      left join questions q on q.id = i.question_id
      where ($1::uuid is null or n.id = $1)
        and ($2::uuid is null or exists (select 1 from test_type_chapters cc where cc.test_type_id = $2 and cc.chapter_id = n.id))
+       and ($4::int is null or exists (select 1 from chapters hc where hc.id = n.id and hc.handbook_no = $4))
        and ($3 or (n.status = 'published' and coalesce(p.status, q.status) = 'published'))
      order by n.place, i.position`,
-    [chapterId, testTypeId, scope.includeDrafts]
+    [chapterId, testTypeId, scope.includeDrafts, testTypeId ? null : (scope.handbookNo ?? null)]
   );
 
   const pages: BookPageData[] = [];
@@ -145,19 +150,19 @@ export async function loadBookCovers(testTypeId: string): Promise<BookCovers | n
 
 export type PreviewOptions = {
   // sectionLabel and fullLabel name the Handbook when it isn't the shared one.
-  chapters: { id: string; label: string; fullLabel: string; sectionLabel: string }[];
-  testTypes: { id: string; label: string }[];
+  chapters: { id: string; label: string; fullLabel: string; sectionLabel: string; handbookNo: number }[];
+  testTypes: { id: string; label: string; handbookNo: number }[];
 };
 
 export async function loadPreviewOptions(): Promise<PreviewOptions> {
   const [{ rows: chapters }, { rows: testTypes }] = await Promise.all([
-    pool.query<{ id: string; title: string; number: number; section_position: number; section_title: string; own: string[] | null }>(
+    pool.query<{ id: string; title: string; number: number; section_position: number; section_title: string; handbook_no: number; own: string[] | null }>(
       `with ${numberedChapters()}
-       select n.id, n.title, n.number, n.section_position, n.section_title, ${OWN_HANDBOOK_SQL} as own
+       select n.id, n.title, n.number, n.section_position, n.section_title, s.handbook_no, ${OWN_HANDBOOK_SQL} as own
        from numbered n join chapters s on s.id = n.id order by n.place`
     ),
-    pool.query<{ id: string; name: string; test_area_name: string }>(
-      `select c.id, c.name, g.name as test_area_name
+    pool.query<{ id: string; name: string; test_area_name: string; handbook_no: number }>(
+      `select c.id, c.name, g.name as test_area_name, g.handbook_no
        from test_types c join test_areas g on g.id = c.test_area_id
        order by g.position, c.position`
     ),
@@ -170,8 +175,9 @@ export async function loadPreviewOptions(): Promise<PreviewOptions> {
         label: chapterLabel(row),
         fullLabel: taggedChapter(chapterLabel(row), own),
         sectionLabel: taggedSection(`${sectionLetter(row.section_position)} · ${row.section_title}`, own),
+        handbookNo: row.handbook_no,
       };
     }),
-    testTypes: testTypes.map((row) => ({ id: row.id, label: `${row.name} (${row.test_area_name})` })),
+    testTypes: testTypes.map((row) => ({ id: row.id, label: `${row.name} (${row.test_area_name})`, handbookNo: row.handbook_no })),
   };
 }

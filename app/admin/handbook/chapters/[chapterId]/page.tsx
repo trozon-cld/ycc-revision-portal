@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { handbookPath } from "@/lib/handbook/structure";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
@@ -144,7 +145,7 @@ export default async function ChapterPagesPage({ params }: PageProps<"/admin/han
   };
   return (
     <>
-      <Breadcrumbs items={[{ label: "Handbook", href: "/admin/handbook" }, { label: chapter.staffSectionLabel }]} />
+      <Breadcrumbs items={[{ label: "Handbook", href: handbookPath(chapter.handbookNo) }, { label: chapter.staffSectionLabel }]} />
       <PageHeader
         title={chapter.chapterLabel}
         description={

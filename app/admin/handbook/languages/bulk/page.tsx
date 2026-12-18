@@ -5,6 +5,8 @@ import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
 import { formatCount } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
 import { firstParam } from "@/lib/params";
+import { pool } from "@/lib/db/pool";
+import { handbookFromParam, loadHandbooks } from "@/lib/handbook/handbooks";
 import { listChapterOptions } from "@/lib/questions/queries";
 import { planBulkRun } from "@/lib/voice/bulk";
 import { loadVoiceLanguages } from "@/lib/voice/language-store";
@@ -42,13 +44,19 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
     languages[0];
   const chapterParam = firstParam(params.chapter);
 
-  const [sections, counts, usage, assets] = await Promise.all([
+  const [allSections, counts, usage, assets, handbooks] = await Promise.all([
     listChapterOptions(),
     chapterLanguageCounts(shown.code),
     voiceUsageSummary(session.sub),
     chapterLanguageAssets(shown.code),
+    loadHandbooks(pool),
   ]);
-  const chapters = sections.flatMap((section) => section.chapters);
+  // One Handbook at a time when there is more than one; a chosen chapter opens its own.
+  const several = handbooks.length > 1;
+  const chosenSection = chapterParam ? allSections.find((section) => section.chapters.some((chapter) => chapter.id === chapterParam)) : undefined;
+  const handbook =
+    handbooks.find((item) => item.no === chosenSection?.handbookNo) ?? handbookFromParam(handbooks, params.handbook) ?? handbooks[0];
+  const chapters = allSections.filter((section) => section.handbookNo === handbook.no).flatMap((section) => section.chapters);
   const chosen = chapterParam && isUuid(chapterParam) ? chapters.find((chapter) => chapter.id === chapterParam) : undefined;
   const plan = chosen ? await planBulkRun(chosen.id, shown.code) : null;
   const gemini = plan?.language.gemini ? await geminiToday(shown.code) : null;
@@ -71,7 +79,8 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
       : null,
   };
   const byChapter = new Map(counts.map((row) => [row.chapterId, row]));
-  const totals = counts.reduce((sum, row) => ({ total: sum.total + row.total, ready: sum.ready + row.ready, todo: sum.todo + row.todo }), {
+  const shownCounts = several ? counts.filter((row) => chapters.some((chapter) => chapter.id === row.chapterId)) : counts;
+  const totals = shownCounts.reduce((sum, row) => ({ total: sum.total + row.total, ready: sum.ready + row.ready, todo: sum.todo + row.todo }), {
     total: 0,
     ready: 0,
     todo: 0,
@@ -81,7 +90,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
   return (
     <>
       <Breadcrumbs items={[{ label: "Handbook", href: "/admin/handbook" }, { label: "Languages and Audio", current: true }]} />
-      <PageHeader title="Languages and Audio" description={`Batch Generate · ${shown.name}: ${formatCount(totals.ready)} of ${formatCount(totals.total, "item")} done`} />
+      <PageHeader title="Languages and Audio" description={`Batch Generate · ${several ? `${handbook.name} · ` : ""}${shown.name}: ${formatCount(totals.ready)} of ${formatCount(totals.total, "item")} done`} />
       <PageTabs label="Languages and Audio" tabs={LANGUAGE_TABS} current={LANGUAGES_BULK_PATH} />
       <VoiceUsage usage={usage} />
 
@@ -99,6 +108,15 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
             </option>
           ))}
         </FilterSelect>
+        {several && (
+          <FilterSelect name="handbook" label="Handbook" defaultValue={String(handbook.no)} wide>
+            {handbooks.map((item) => (
+              <option key={item.no} value={item.no}>
+                {item.name}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
       </FilterBar>
 
       {chapterParam && !plan && (
@@ -110,7 +128,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
       {plan && (
         <section id="run" aria-labelledby="run-heading" className="mb-6 scroll-mt-4">
           {/* Keyed by chapter and language, so choosing another starts a fresh runner. */}
-          <BulkRunner key={`${plan.chapter.id}:${plan.language.code}`} plan={plan} limits={limits} closeHref={`${BASE_PATH}?language=${shown.code}`} />
+          <BulkRunner key={`${plan.chapter.id}:${plan.language.code}`} plan={plan} limits={limits} closeHref={`${BASE_PATH}?language=${shown.code}${several ? `&handbook=${handbook.no}` : ""}`} />
         </section>
       )}
 
@@ -127,7 +145,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
           return (
             <Row key={chapter.id}>
               <Cell kind="primary">
-                {chapter.fullLabel} {isChosen && <Badge tone="info">Chosen</Badge>}
+                {chapter.label} {isChosen && <Badge tone="info">Chosen</Badge>}
               </Cell>
               <Cell label="Items">{row.total}</Cell>
               <Cell label="Done">
