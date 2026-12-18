@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/audit/log";
 import { parseBlocks } from "@/lib/content/blocks";
 import { pool } from "@/lib/db/pool";
 import { getErrorCode, withTransaction } from "@/lib/db/transaction";
-import { chapterNumber } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, chapterNumber } from "@/lib/handbook/structure";
 import { isUuid } from "@/lib/ids";
 import { questionLogLabel } from "@/lib/questions/labels";
 import { characterCount } from "@/lib/text";
@@ -80,7 +80,7 @@ type PlanRow = {
 async function chapterLabel(db: PoolClient | typeof pool, chapterId: string): Promise<string | null> {
   const { rows } = await db.query<{ title: string; number: number }>(
     `select title, number from (
-       select c.id, c.title, row_number() over (order by s.position, c.position)::int as number
+       select c.id, c.title, ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id) n
      where n.id = $1`,
     [chapterId]

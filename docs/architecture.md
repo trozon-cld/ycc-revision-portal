@@ -21,6 +21,7 @@ Content editing is Superadmin-only for launch. The one switch is `CONTENT_EDITOR
 
 - **Test areas** (General, Specialist) hold **test types** (Operative; 12 specialist types). A candidate has an *assigned* test type (set by their Admin) and a *current* one (their own choice, always in the same test area).
 - Each test type's book is its linked **chapters**, grouped in **sections** A–E. A section is either linked to every test type (the 16 core chapters, A–D) or each of its chapters belongs to one test type (specialist chapters, E).
+- Each test area uses one **Handbook** (a set of sections and chapters, `handbook_no`). General and Specialist share Handbook 1; letters, fixed chapter numbers, unique titles and "every test type" count within one Handbook.
 - Chapters hold **pages** (learning pages and Handbook questions) and the **question bank** holds every question, with switches for Handbook, Practice and Mock tests.
 - Numbers are never stored in titles: section letters come from section order, staff lists show the fixed chapter number (01–28), and a candidate's book numbers chapters within that book (a specialist chapter is always 17).
 - Handbook, Practice and Mock results are kept per test type and never mixed.

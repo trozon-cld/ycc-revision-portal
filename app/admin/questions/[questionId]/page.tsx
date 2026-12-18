@@ -6,7 +6,7 @@ import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
 import { pool } from "@/lib/db/pool";
 import type { ResolvedMedia } from "@/lib/content/book";
 import { resolveMedia } from "@/lib/content/pages";
-import { chapterNumber } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, chapterNumber } from "@/lib/handbook/structure";
 import { sourceLabel } from "@/lib/content/import/format";
 import { questionRef } from "@/lib/questions/labels";
 import { listChapterOptions } from "@/lib/questions/queries";
@@ -50,7 +50,7 @@ export default async function EditQuestionPage({ params }: PageProps<"/admin/que
             q.stem_media_align, q.content, q.answer,
             q.explanation, q.in_practice, q.in_mock, q.content_version, q.source_key,
             (select n.number from handbook_items hi
-               join (select c.id, row_number() over (order by s.position, c.position)::int as number
+               join (select c.id, ${CHAPTER_NUMBER} as number
                      from chapters c join sections s on s.id = c.section_id) n on n.id = hi.chapter_id
               where hi.question_id = q.id) as book_chapter
      from questions q where q.id = $1`,

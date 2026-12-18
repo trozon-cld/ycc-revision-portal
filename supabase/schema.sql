@@ -10,6 +10,8 @@ create table test_areas (
   id uuid primary key default gen_random_uuid(),
   position integer not null check (position > 0),
   name varchar(100) not null,
+  -- The Handbook it uses (0045): test areas with the same number share its sections and chapters.
+  handbook_no smallint not null default 1 check (handbook_no > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint test_areas_position_key unique (position) deferrable initially deferred
@@ -193,30 +195,36 @@ create type content_status as enum ('draft', 'published');
 
 create table sections (
   id uuid primary key default gen_random_uuid(),
-  -- Display order; the letter (A, B, C…) is derived from it. Deferred so a reorder can swap.
+  -- Display order within its Handbook; the letter (A, B, C…) is derived from it. Deferred so a reorder can swap.
   position integer not null check (position > 0),
   title varchar(120) not null,
+  handbook_no smallint not null default 1 check (handbook_no > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint sections_position_key unique (position) deferrable initially deferred
+  constraint sections_handbook_position_key unique (handbook_no, position) deferrable initially deferred,
+  constraint sections_id_handbook_key unique (id, handbook_no)
 );
 
-create unique index sections_title_key on sections (lower(title));
+create unique index sections_title_key on sections (handbook_no, lower(title));
 
 create table chapters (
   id uuid primary key default gen_random_uuid(),
-  section_id uuid not null references sections (id) on delete restrict,
+  section_id uuid not null,
   -- Order within its section. The displayed number ("01", "02"…) is derived across the whole
-  -- book. Deferred so a reorder can swap two positions.
+  -- Handbook. Deferred so a reorder can swap two positions.
   position integer not null check (position > 0),
   title varchar(120) not null,
   status content_status not null default 'draft',
+  -- Always its section's Handbook.
+  handbook_no smallint not null default 1 check (handbook_no > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint chapters_section_position_key unique (section_id, position) deferrable initially deferred
+  constraint chapters_section_position_key unique (section_id, position) deferrable initially deferred,
+  constraint chapters_section_id_fkey
+    foreign key (section_id, handbook_no) references sections (id, handbook_no) on update cascade on delete restrict
 );
 
-create unique index chapters_title_key on chapters (lower(title));
+create unique index chapters_title_key on chapters (handbook_no, lower(title));
 
 -- No order column: chapters follow the Handbook order. Links are settings, so deletes cascade.
 create table test_type_chapters (
@@ -227,6 +235,31 @@ create table test_type_chapters (
 );
 
 create index test_type_chapters_chapter_idx on test_type_chapters (chapter_id);
+
+-- A test type's book only has chapters of the Handbook its test area uses. Checked at the end of the transaction,
+-- because restoring a database backup loads the links before the test types.
+create function check_test_type_chapter_handbook() returns trigger
+language plpgsql as $$
+begin
+  if exists (
+    select 1
+    from test_type_chapters l
+    join chapters c on c.id = l.chapter_id
+    join test_types t on t.id = l.test_type_id
+    join test_areas a on a.id = t.test_area_id
+    where l.test_type_id = new.test_type_id and l.chapter_id = new.chapter_id and a.handbook_no <> c.handbook_no
+  ) then
+    raise exception 'A chapter can only be in test types that use its Handbook'
+      using errcode = '23514';
+  end if;
+  return null;
+end;
+$$;
+
+create constraint trigger test_type_chapters_handbook_check
+  after insert or update on test_type_chapters
+  deferrable initially deferred
+  for each row execute function check_test_type_chapter_handbook();
 
 create table media (
   id uuid primary key default gen_random_uuid(),
@@ -822,4 +855,5 @@ insert into schema_migrations (name) values
   ('0041_bulk_listen'),
   ('0042_office_network'),
   ('0043_schema_migrations'),
-  ('0044_database_backups');
+  ('0044_database_backups'),
+  ('0045_test_area_handbooks');

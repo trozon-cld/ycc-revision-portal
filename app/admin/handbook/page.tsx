@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth/guard";
 import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
 import { pool } from "@/lib/db/pool";
 import { loadTestAreas, loadChapterTestTypeIds } from "@/lib/handbook/test-types";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, HANDBOOK_ORDER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { Badge } from "@/components/admin/badge";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonClass } from "@/components/admin/styles";
@@ -43,10 +43,10 @@ export default async function HandbookPage() {
   await requireRole(CONTENT_EDITORS);
 
   const [{ rows: sections }, { rows: chapters }, testAreas, chapterTestTypes, lock] = await Promise.all([
-    pool.query<SectionRow>(`select id, position, title, linked_to_all from sections order by position`),
+    pool.query<SectionRow>(`select id, position, title, linked_to_all from sections order by handbook_no, position`),
     pool.query<ChapterRow>(
       `select c.id, c.section_id, c.position, c.title, c.status,
-              row_number() over (order by s.position, c.position)::int as number,
+              ${CHAPTER_NUMBER} as number,
               (select count(*) from handbook_items i where i.chapter_id = c.id and i.content_page_id is not null)::int as page_count,
               (select count(*) from questions q where q.chapter_id = c.id)::int as question_count,
               (select count(*) from handbook_items i where i.chapter_id = c.id)::int as item_count,
@@ -58,7 +58,7 @@ export default async function HandbookPage() {
                  where u.role = 'candidate' and l.chapter_id = c.id)::int as studying
        from chapters c
        join sections s on s.id = c.section_id
-       order by s.position, c.position`
+       order by ${HANDBOOK_ORDER}`
     ),
     loadTestAreas(),
     loadChapterTestTypeIds(),

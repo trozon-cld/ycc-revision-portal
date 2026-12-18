@@ -1,6 +1,6 @@
 import { pool } from "@/lib/db/pool";
 import { escapeLike } from "@/lib/db/like";
-import { chapterNumber } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, HANDBOOK_PLACE, chapterNumber } from "@/lib/handbook/structure";
 import { parseQuestionRef, questionLogLabel } from "@/lib/questions/labels";
 import { loadVoiceLanguages } from "./language-store";
 import { SOURCE_LANGUAGE } from "./languages";
@@ -223,8 +223,8 @@ export async function listLanguageItems(filters: LanguageFilters, page: number):
   const { rows } = await pool.query<RawRow>(
     `${STATES},
      numbered as (
-       select c.id, c.title, s.position as section_position, c.position,
-              row_number() over (order by s.position, c.position)::int as number
+       select c.id, c.title, ${HANDBOOK_PLACE} as place,
+              ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id
      )
      select x.kind, x.id, x.title, x.ref_no, x.status, x.supported, x.content_version, n.number, n.title as chapter_title,
@@ -253,7 +253,7 @@ export async function listLanguageItems(filters: LanguageFilters, page: number):
      from items x
      join numbered n on n.id = x.chapter_id
      where ${condition}
-     order by n.section_position, n.position, x.position nulls last, x.title, x.id
+     order by n.place, x.position nulls last, x.title, x.id
      limit $${params.length - 1} offset $${params.length}`,
     params
   );

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/guard";
 import { pool } from "@/lib/db/pool";
 import { getSignedUrls, isStorageConfigured } from "@/lib/storage/storage";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { HANDBOOK_ORDER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { Badge } from "@/components/admin/badge";
 import { PageHeader } from "@/components/admin/page-header";
 import { Cell, Row, Table } from "@/components/admin/table";
@@ -78,10 +78,10 @@ export default async function TestTypesPage() {
     pool.query<OutlineRow>(
       `select s.id as section_id, s.position as section_position, s.title as section_title, s.linked_to_all,
               c.id as chapter_id, c.title as chapter_title,
-              (row_number() over (partition by c.id is not null order by s.position, c.position))::int as number
+              (row_number() over (partition by c.id is not null, s.handbook_no order by s.position, c.position))::int as number
        from sections s
        left join chapters c on c.section_id = s.id
-       order by s.position, c.position`
+       order by ${HANDBOOK_ORDER}`
     ),
     pool.query<{ test_type_id: string; chapter_id: string }>(`select test_type_id, chapter_id from test_type_chapters`),
     pool.query<CoverRow>(

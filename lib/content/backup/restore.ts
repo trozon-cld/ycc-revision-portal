@@ -7,7 +7,7 @@ import { pool } from "@/lib/db/pool";
 import { quoteIdent as quote } from "@/lib/db/identifiers";
 import { withTransaction } from "@/lib/db/transaction";
 import { countOf } from "@/lib/format";
-import { lockHandbookOrder } from "@/lib/handbook/structure";
+import { SHARED_HANDBOOK, lockHandbookOrder } from "@/lib/handbook/structure";
 import { DERIVE_SECTION_LINKING_SQL } from "@/lib/handbook/sharing";
 import { NOT_CONFIGURED } from "@/lib/media/upload";
 import { parseQuestion } from "@/lib/questions/validate";
@@ -243,10 +243,13 @@ async function missingPictures(media: BackupRow[]): Promise<string[]> {
 }
 
 // Before: links go (rebuilt from the backup), every structure row gets a temporary name so the backup's names
-// can't clash while they're put back (names are unique), and test types and chapters not in the backup go.
+// can't clash while they're put back (names are unique), everything goes back to the shared Handbook (a backup from
+// before 0045 knows no other; a newer one sets its own), and test types and chapters not in the backup go.
 async function clearStructure(client: PoolClient, rows: Record<string, BackupRow[]>) {
   for (const table of STRUCTURE_LINKS) await client.query(`delete from ${quote(table)}`);
   for (const { table, name } of STRUCTURE_ROWS) await client.query(`update ${quote(table)} set ${quote(name)} = 'restoring ' || id`);
+  // Chapters follow their section (on update cascade).
+  for (const table of ["test_areas", "sections"]) await client.query(`update ${quote(table)} set handbook_no = $1 where handbook_no <> $1`, [SHARED_HANDBOOK]);
   for (const table of ["test_types", "chapters"]) await deleteOthers(client, table, rows);
 }
 

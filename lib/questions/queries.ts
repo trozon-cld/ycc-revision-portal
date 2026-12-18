@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, HANDBOOK_ORDER, HANDBOOK_PLACE, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { sourceSearchPattern } from "@/lib/content/import/format";
 import { escapeLike } from "@/lib/db/like";
 import { NEEDS_AREAS_SQL } from "./areas";
@@ -43,8 +43,8 @@ export type SectionOptions = { id: string; label: string; chapters: ChapterOptio
 
 const NUMBERED_CHAPTERS = `
   numbered as (
-    select c.id, c.title, c.section_id, s.position as section_position, c.position,
-           row_number() over (order by s.position, c.position)::int as number
+    select c.id, c.title, c.section_id, ${HANDBOOK_PLACE} as place,
+           ${CHAPTER_NUMBER} as number
     from chapters c join sections s on s.id = c.section_id
   )`;
 
@@ -97,7 +97,7 @@ export async function listBankQuestions(filters: BankFilters, page: number): Pro
      left join handbook_items hi on hi.question_id = q.id
      left join numbered hn on hn.id = hi.chapter_id
      ${BANK_WHERE}
-     order by n.section_position, n.position, q.ref_no
+     order by n.place, q.ref_no
      limit $10 offset $11`,
     [...bankValues(filters), BANK_PAGE_SIZE, (page - 1) * BANK_PAGE_SIZE]
   );
@@ -134,9 +134,9 @@ export async function listChapterOptions(): Promise<SectionOptions[]> {
     `select s.id as section_id, s.position as section_position, s.title as section_title,
             c.id as chapter_id, c.title as chapter_title,
             case when c.id is null then null
-                 else row_number() over (partition by c.id is null order by s.position, c.position)::int end as number
+                 else row_number() over (partition by c.id is null, s.handbook_no order by s.position, c.position)::int end as number
      from sections s left join chapters c on c.section_id = s.id
-     order by s.position, c.position`
+     order by ${HANDBOOK_ORDER}`
   );
   const sections: SectionOptions[] = [];
   for (const row of rows) {

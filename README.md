@@ -23,6 +23,7 @@ More in [`docs/`](docs/README.md): architecture, key decisions, code conventions
 ## Content model
 
 - **Test area** (`test_areas`, e.g. General, Specialist): candidates switch only between test types of the same test area.
+- **Handbook number** (`handbook_no` on `test_areas`, `sections` and `chapters`, 0045): test areas with the same number share one set of sections and chapters. General and Specialist share Handbook 1 (`SHARED_HANDBOOK`), and everything is in it until a test area gets its own. Section order and letters, staff chapter numbers, unique titles and "linked to every test type" all work within one Handbook; the database refuses a chapter in a test type that uses another one.
 - **Test type** (`test_types`, e.g. Operative, Supervisory): what a candidate is assigned and studies. Their Handbook, Practice, mock tests, progress, covers and Listen all follow their current test type.
   Test types keep a set order within their test area (`position`, Move up / Move down on the Test types page), used wherever they are listed.
 - **Numbers on screen** are never stored in titles: section letters come from section order; chapter numbers are fixed (01–28) in staff lists and counted within the book a candidate studies (`numberedChapters` in `lib/handbook/structure.ts`), so a specialist chapter is 17.

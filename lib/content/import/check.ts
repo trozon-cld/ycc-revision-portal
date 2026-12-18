@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { AREA_TYPES } from "@/lib/questions/areas";
 import { parseQuestion } from "@/lib/questions/validate";
 import { parseBlocks, type Block } from "@/lib/content/blocks";
-import { validateTitle, normaliseTitle } from "@/lib/handbook/structure";
+import { SHARED_HANDBOOK, validateTitle, normaliseTitle } from "@/lib/handbook/structure";
 import { ALT_TEXT_MAX_LENGTH } from "@/lib/limits";
 import { isRecord } from "@/lib/text";
 import { readBatch, picturesOf, type Batch, type BatchIssue, type BatchItem, type PictureFileInfo } from "./format";
@@ -96,8 +96,8 @@ export async function checkBatch(db: Db, raw: unknown, files: PictureFileInfo[])
   for (const [lower] of listed) if (!used.has(lower)) note(general(`The picture ${batch.pictures.find((p) => p.file.toLowerCase() === lower)?.file} is listed but not used by any item; it won't be uploaded.`));
   for (const file of files) if (!listed.has(file.name.toLowerCase())) note(general(`${file.name} is in the pictures folder but not in the pictures list; it won't be uploaded.`));
 
-  // Chapters, by their exact name in the portal.
-  const { rows: chapterRows } = await db.query<{ id: string; title: string }>(`select id, title from chapters`);
+  // Chapters, by their exact name in the General and Specialist Handbook.
+  const { rows: chapterRows } = await db.query<{ id: string; title: string }>(`select id, title from chapters where handbook_no = $1`, [SHARED_HANDBOOK]);
   const chapterByName = new Map(chapterRows.map((row) => [row.title.toLowerCase(), row]));
   const chapterIdOf = new Map<string, string>();
   for (const chapter of batch.chapters) {

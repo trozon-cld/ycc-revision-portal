@@ -1,5 +1,5 @@
 import { pool } from "@/lib/db/pool";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { CHAPTER_NUMBER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { getSignedUrls, isStorageConfigured } from "@/lib/storage/storage";
 import { isUuid } from "@/lib/ids";
 import { PICTURE_LINK_SECONDS, type ResolvedMedia } from "./book";
@@ -20,7 +20,7 @@ export async function getChapterContext(chapterId: string): Promise<ChapterConte
   const { rows } = await pool.query<{ id: string; title: string; status: "draft" | "published"; number: number; section_position: number; section_title: string }>(
     `select * from (
        select c.id, c.title, c.status, s.position as section_position, s.title as section_title,
-              (row_number() over (order by s.position, c.position))::int as number
+              ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id
      ) ranked
      where id = $1`,

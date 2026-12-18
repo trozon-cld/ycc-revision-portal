@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { SessionPayload } from "@/lib/auth/jwt";
 import { logActivity } from "@/lib/audit/log";
 import { withTransaction } from "@/lib/db/transaction";
-import { lockHandbookOrder, normaliseTitle } from "@/lib/handbook/structure";
+import { SHARED_HANDBOOK, lockHandbookOrder, normaliseTitle } from "@/lib/handbook/structure";
 import { parseBlocks } from "@/lib/content/blocks";
 import { AREA_TYPES } from "@/lib/questions/areas";
 import { parseQuestion, questionFingerprint } from "@/lib/questions/validate";
@@ -56,7 +56,10 @@ export async function importBatch(session: SessionPayload, raw: unknown, files: 
     const chapters: { id: string; name: string }[] = [];
     let moved = 0;
     for (const chapter of batch.chapters) {
-      const { rows: found } = await client.query<{ id: string }>(`select id from chapters where title = $1 for share`, [chapter.chapter]);
+      const { rows: found } = await client.query<{ id: string }>(
+        `select id from chapters where handbook_no = $1 and title = $2 for share`,
+        [SHARED_HANDBOOK, chapter.chapter]
+      );
       const chapterId = found[0].id;
       chapters.push({ id: chapterId, name: chapter.chapter });
       const placed: Placed[] = [];
