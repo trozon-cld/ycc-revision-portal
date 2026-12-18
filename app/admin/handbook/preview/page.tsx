@@ -31,7 +31,7 @@ export default async function BookPreviewPage({ searchParams }: PageProps<"/admi
   // With a test type the reader numbers chapters in that book; the summary follows it.
   const chapterInBook = testTypeId ? book.pages[0]?.chapterLabel : undefined;
   const summary = [
-    chapter ? (chapterInBook ?? chapter.label) : countOf(book.chapterCount, "chapter"),
+    chapter ? (chapterInBook ?? chapter.fullLabel) : countOf(book.chapterCount, "chapter"),
     countOf(book.pages.length, "item"),
     ...(includeDrafts && book.drafts > 0 ? [`${book.drafts} marked Draft`] : []),
   ].join(" · ");
@@ -87,7 +87,7 @@ export default async function BookPreviewPage({ searchParams }: PageProps<"/admi
       <Breadcrumbs
         items={[
           { label: "Handbook", href: "/admin/handbook" },
-          ...(chapter ? [{ label: chapter.label, href: `/admin/handbook/chapters/${chapter.id}` }] : []),
+          ...(chapter ? [{ label: chapter.fullLabel, href: `/admin/handbook/chapters/${chapter.id}` }] : []),
           { label: "Preview", current: true },
         ]}
       />

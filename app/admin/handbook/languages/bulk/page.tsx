@@ -127,7 +127,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
           return (
             <Row key={chapter.id}>
               <Cell kind="primary">
-                {chapter.label} {isChosen && <Badge tone="info">Chosen</Badge>}
+                {chapter.fullLabel} {isChosen && <Badge tone="info">Chosen</Badge>}
               </Cell>
               <Cell label="Items">{row.total}</Cell>
               <Cell label="Done">
@@ -140,7 +140,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
                   {row.todo > 0 && (
                     <Link
                       href={chapterHref(chapter.id)}
-                      aria-label={`Choose ${chapter.label} in ${shown.name}`}
+                      aria-label={`Choose ${chapter.fullLabel} in ${shown.name}`}
                       className={buttonClass(isChosen ? "primary" : "secondary", "sm")}
                     >
                       Choose
@@ -149,7 +149,7 @@ export default async function BulkListenPage({ searchParams }: PageProps<"/admin
                   {has && (
                     <RemoveChapterLanguage
                       chapterId={chapter.id}
-                      chapterLabel={chapter.label}
+                      chapterLabel={chapter.fullLabel}
                       language={shown.code}
                       languageName={shown.name}
                       translations={has.translations}

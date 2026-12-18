@@ -9,6 +9,7 @@ export const MAX_SECTIONS = 26;
 
 // Test areas with the same Handbook number share its sections and chapters (0045). 1: General and Specialist.
 export const SHARED_HANDBOOK = 1;
+export const MAX_HANDBOOK_NO = 32767;
 
 // For queries with `chapters c join sections s`: Handbook order, a chapter's place in it, and its
 // fixed number within its own Handbook.

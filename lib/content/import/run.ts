@@ -3,12 +3,12 @@ import type { PoolClient } from "pg";
 import type { SessionPayload } from "@/lib/auth/jwt";
 import { logActivity } from "@/lib/audit/log";
 import { withTransaction } from "@/lib/db/transaction";
-import { SHARED_HANDBOOK, lockHandbookOrder, normaliseTitle } from "@/lib/handbook/structure";
+import { lockHandbookOrder, normaliseTitle } from "@/lib/handbook/structure";
 import { parseBlocks } from "@/lib/content/blocks";
 import { AREA_TYPES } from "@/lib/questions/areas";
 import { parseQuestion, questionFingerprint } from "@/lib/questions/validate";
 import { isRecord } from "@/lib/text";
-import { checkBatch, type CheckReport } from "./check";
+import { batchHandbook, checkBatch, type CheckReport } from "./check";
 import { toBlocksInput, toQuestionInput, type ItemIds } from "./convert";
 import { picturesOf, readBatch, type BatchPage, type BatchQuestion, type PictureFileInfo } from "./format";
 
@@ -36,6 +36,9 @@ export async function importBatch(session: SessionPayload, raw: unknown, files: 
     const read = readBatch(raw);
     if (!read.ok) return { ok: false, error: "The batch couldn't be read.", report };
     const batch = read.batch;
+    const target = await batchHandbook(client, batch.testArea);
+    if ("error" in target) return { ok: false, error: target.error, report };
+    const { handbook } = target;
 
     // Every picture must already be uploaded, with the same file.
     const shaOf = new Map(files.map((file) => [file.name.toLowerCase(), file.sha256]));
@@ -58,7 +61,7 @@ export async function importBatch(session: SessionPayload, raw: unknown, files: 
     for (const chapter of batch.chapters) {
       const { rows: found } = await client.query<{ id: string }>(
         `select id from chapters where handbook_no = $1 and title = $2 for share`,
-        [SHARED_HANDBOOK, chapter.chapter]
+        [handbook.no, chapter.chapter]
       );
       const chapterId = found[0].id;
       chapters.push({ id: chapterId, name: chapter.chapter });
@@ -79,7 +82,7 @@ export async function importBatch(session: SessionPayload, raw: unknown, files: 
       session,
       "content.imported",
       { type: "batch", id: null, label: batch.name || "Batch" },
-      { chapters: chapters.map((chapter) => chapter.name).join(", "), items: `${summary("Pages", pages)} · ${summary("Questions", questions)}` }
+      { ...(handbook.own ? { testArea: handbook.name } : {}), chapters: chapters.map((chapter) => chapter.name).join(", "), items: `${summary("Pages", pages)} · ${summary("Questions", questions)}` }
     );
     return { ok: true, pages, questions, chapters };
   });

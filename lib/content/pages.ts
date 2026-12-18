@@ -2,6 +2,7 @@ import { pool } from "@/lib/db/pool";
 import { CHAPTER_NUMBER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { getSignedUrls, isStorageConfigured } from "@/lib/storage/storage";
 import { isUuid } from "@/lib/ids";
+import { OWN_HANDBOOK_SQL, ownHandbookName, taggedChapter, taggedSection } from "@/lib/handbook/handbooks";
 import { PICTURE_LINK_SECONDS, type ResolvedMedia } from "./book";
 
 // Server-only reads for Handbook pages and their pictures (admin and candidate pages).
@@ -12,14 +13,18 @@ export type ChapterContext = {
   number: string;
   sectionLabel: string;
   chapterLabel: string;
+  // For breadcrumbs: with the Handbook's name when it isn't the shared one.
+  staffSectionLabel: string;
+  staffChapterLabel: string;
+  handbookNo: number;
   status: "draft" | "published";
 };
 
 export async function getChapterContext(chapterId: string): Promise<ChapterContext | null> {
   if (!isUuid(chapterId)) return null;
-  const { rows } = await pool.query<{ id: string; title: string; status: "draft" | "published"; number: number; section_position: number; section_title: string }>(
+  const { rows } = await pool.query<{ id: string; title: string; status: "draft" | "published"; number: number; section_position: number; section_title: string; handbook_no: number; own: string[] | null }>(
     `select * from (
-       select c.id, c.title, c.status, s.position as section_position, s.title as section_title,
+       select c.id, c.title, c.status, s.position as section_position, s.title as section_title, s.handbook_no, ${OWN_HANDBOOK_SQL} as own,
               ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id
      ) ranked
@@ -29,12 +34,18 @@ export async function getChapterContext(chapterId: string): Promise<ChapterConte
   const row = rows[0];
   if (!row) return null;
   const number = chapterNumber(row.number);
+  const own = ownHandbookName(row.own);
+  const sectionLabel = `${sectionLetter(row.section_position)} · ${row.section_title}`;
+  const chapterLabel = `${number} ${row.title}`;
   return {
     id: row.id,
     title: row.title,
     number,
-    sectionLabel: `${sectionLetter(row.section_position)} · ${row.section_title}`,
-    chapterLabel: `${number} ${row.title}`,
+    sectionLabel,
+    chapterLabel,
+    staffSectionLabel: taggedSection(sectionLabel, own),
+    staffChapterLabel: taggedChapter(chapterLabel, own),
+    handbookNo: row.handbook_no,
     status: row.status,
   };
 }

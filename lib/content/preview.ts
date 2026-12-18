@@ -1,5 +1,6 @@
 import { pool } from "@/lib/db/pool";
 import { chapterLabel, numberedChapters, sectionLetter } from "@/lib/handbook/structure";
+import { OWN_HANDBOOK_SQL, ownHandbookName, taggedChapter, taggedSection } from "@/lib/handbook/handbooks";
 import { questionRef } from "@/lib/questions/labels";
 import { toClientQuestion } from "@/lib/questions/public";
 import { parseQuestion } from "@/lib/questions/validate";
@@ -143,14 +144,17 @@ export async function loadBookCovers(testTypeId: string): Promise<BookCovers | n
 }
 
 export type PreviewOptions = {
-  chapters: { id: string; label: string; sectionLabel: string }[];
+  // sectionLabel and fullLabel name the Handbook when it isn't the shared one.
+  chapters: { id: string; label: string; fullLabel: string; sectionLabel: string }[];
   testTypes: { id: string; label: string }[];
 };
 
 export async function loadPreviewOptions(): Promise<PreviewOptions> {
   const [{ rows: chapters }, { rows: testTypes }] = await Promise.all([
-    pool.query<{ id: string; title: string; number: number; section_position: number; section_title: string }>(
-      `with ${numberedChapters()} select id, title, number, section_position, section_title from numbered order by place`
+    pool.query<{ id: string; title: string; number: number; section_position: number; section_title: string; own: string[] | null }>(
+      `with ${numberedChapters()}
+       select n.id, n.title, n.number, n.section_position, n.section_title, ${OWN_HANDBOOK_SQL} as own
+       from numbered n join chapters s on s.id = n.id order by n.place`
     ),
     pool.query<{ id: string; name: string; test_area_name: string }>(
       `select c.id, c.name, g.name as test_area_name
@@ -159,11 +163,15 @@ export async function loadPreviewOptions(): Promise<PreviewOptions> {
     ),
   ]);
   return {
-    chapters: chapters.map((row) => ({
-      id: row.id,
-      label: chapterLabel(row),
-      sectionLabel: `${sectionLetter(row.section_position)} · ${row.section_title}`,
-    })),
+    chapters: chapters.map((row) => {
+      const own = ownHandbookName(row.own);
+      return {
+        id: row.id,
+        label: chapterLabel(row),
+        fullLabel: taggedChapter(chapterLabel(row), own),
+        sectionLabel: taggedSection(`${sectionLetter(row.section_position)} · ${row.section_title}`, own),
+      };
+    }),
     testTypes: testTypes.map((row) => ({ id: row.id, label: `${row.name} (${row.test_area_name})` })),
   };
 }

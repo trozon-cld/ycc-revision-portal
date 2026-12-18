@@ -42,7 +42,8 @@ export type BatchQuestion = {
 export type BatchItem = BatchPage | BatchQuestion;
 export type BatchChapter = { chapter: string; items: BatchItem[] };
 export type BatchPicture = { file: string; description: string };
-export type Batch = { name: string; source: string; chapters: BatchChapter[]; pictures: BatchPicture[]; skipped: { sourcePage: number | null; reason: string }[] };
+// `testArea`: the test area whose Handbook the chapters are in (e.g. Leader); null for General and Specialist's.
+export type Batch = { name: string; source: string; testArea: string | null; chapters: BatchChapter[]; pictures: BatchPicture[]; skipped: { sourcePage: number | null; reason: string }[] };
 
 // What the browser found in the zip's pictures folder (it opens the zip; the check never sees the files themselves).
 export type PictureFileInfo = { name: string; sha256: string | null; bytes: number; error: string | null };
@@ -79,6 +80,10 @@ export function readBatch(raw: unknown): ReadResult {
   if (raw.version !== BATCH_VERSION) return fail(`This batch is version ${String(raw.version)}; this portal reads version ${BATCH_VERSION}.`);
   if (!Array.isArray(raw.chapters) || raw.chapters.length === 0) return fail("The batch has no chapters.");
 
+  if (raw.testArea !== undefined && raw.testArea !== null && (typeof raw.testArea !== "string" || !raw.testArea.trim())) {
+    return fail("The batch's test area (testArea) isn't valid. Give its name, or leave it out for General and Specialist.");
+  }
+
   const chapters: BatchChapter[] = [];
   for (const [index, rawChapter] of raw.chapters.entries()) {
     const name = isRecord(rawChapter) ? str(rawChapter.chapter).trim() : "";
@@ -108,7 +113,7 @@ export function readBatch(raw: unknown): ReadResult {
 
   const skipped = (Array.isArray(raw.skipped) ? raw.skipped : []).filter(isRecord).map((entry) => ({ sourcePage: page(entry.sourcePage), reason: str(entry.reason) }));
   if (issues.length > 0) return { ok: false, issues };
-  return { ok: true, batch: { name: str(raw.batch), source: str(raw.source), chapters, pictures, skipped } };
+  return { ok: true, batch: { name: str(raw.batch), source: str(raw.source), testArea: str(raw.testArea).trim() || null, chapters, pictures, skipped } };
 }
 
 function readItem(raw: unknown, issues: BatchIssue[]): BatchItem | null {

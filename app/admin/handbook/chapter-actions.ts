@@ -19,6 +19,7 @@ import {
   validateTitle,
   type StructureActionState,
 } from "@/lib/handbook/structure";
+import { ownHandbookDetail } from "@/lib/handbook/handbooks";
 import { titleInUse } from "@/lib/db/names";
 
 const DUPLICATE_TITLE = "A chapter with this title already exists.";
@@ -78,6 +79,7 @@ export async function createChapter(
         "chapter.created",
         { type: "chapter", id: created[0].id, label: title },
         {
+          ...(await ownHandbookDetail(client, "chapters", created[0].id)),
           section: section.title,
           ...(section.linkedToAll
             ? { testTypes: EVERY_TEST_TYPE }
@@ -155,6 +157,7 @@ export async function saveChapterTestTypes(
           "chapter.test_types_changed",
           { type: "chapter", id: chapterId, label: rows[0].title },
           {
+            ...(await ownHandbookDetail(client, "chapters", chapterId)),
             ...(added.length > 0 ? { addedTestTypes: listNames(added.sort()) } : {}),
             ...(dropped.length > 0 ? { removedTestTypes: listNames(dropped.sort()) } : {}),
             testTypeTotal: String(testTypeIds.length),
@@ -205,7 +208,7 @@ export async function renameChapter(
         session,
         "chapter.renamed",
         { type: "chapter", id: chapterId, label: title },
-        { from: rows[0].title, to: title }
+        { from: rows[0].title, to: title, ...(await ownHandbookDetail(client, "chapters", chapterId)) }
       );
       return { success: true };
     });
@@ -266,7 +269,7 @@ export async function moveChapter(id: string, direction: "up" | "down"): Promise
         session,
         "chapter.reordered",
         { type: "chapter", id: chapterId, label: rows[0].title },
-        { from: `Position ${from}`, to: `Position ${to}` }
+        { from: `Position ${from}`, to: `Position ${to}`, ...(await ownHandbookDetail(client, "chapters", chapterId)) }
       );
       return { success: true };
     });
@@ -331,7 +334,7 @@ export async function moveChapterToSection(
         session,
         "chapter.section_changed",
         { type: "chapter", id: chapterId, label: rows[0].title },
-        { from: oldSection?.title ?? "", to: newSection.title, ...(testTypes ? { testTypes } : {}) }
+        { from: oldSection?.title ?? "", to: newSection.title, ...(await ownHandbookDetail(client, "chapters", chapterId)), ...(testTypes ? { testTypes } : {}) }
       );
       return { success: true };
     });
@@ -372,7 +375,7 @@ export async function deleteChapter(
         session,
         "chapter.deleted",
         { type: "chapter", id: chapterId, label: rows[0].title },
-        { section: (await sectionTitleOf(client, rows[0].section_id)) ?? "" }
+        { section: (await sectionTitleOf(client, rows[0].section_id)) ?? "", ...(await ownHandbookDetail(client, "sections", rows[0].section_id)) }
       );
       return { success: true };
     });
@@ -441,7 +444,7 @@ export async function setChapterStatus(id: string, status: "draft" | "published"
       session,
       status === "published" ? "chapter.published" : "chapter.unpublished",
       { type: "chapter", id: chapterId, label: chapter.title },
-      status === "published" ? { items: `${itemCount} ${itemCount === 1 ? "item" : "items"}` } : {}
+      { ...(status === "published" ? { items: `${itemCount} ${itemCount === 1 ? "item" : "items"}` } : {}), ...(await ownHandbookDetail(client, "chapters", chapterId)) }
     );
     return { success: true };
   });
@@ -485,7 +488,9 @@ export async function publishChapterContent(_prev: StructureActionState, formDat
     if (pages > 0) await client.query(`update content_pages set status = 'published', updated_at = now() where id = any($1::uuid[])`, [plan.pageIds]);
     if (questions > 0) await client.query(`update questions set status = 'published', updated_at = now() where id = any($1::uuid[])`, [plan.questionIds]);
 
+    const handbook = await ownHandbookDetail(client, "chapters", chapterId);
     const details: Record<string, string> = {
+      ...handbook,
       pages: String(pages),
       questions: String(questions),
       ...(questions > 0 ? { "question numbers": refRuns(plan.questionRefNos) } : {}),
@@ -506,7 +511,7 @@ export async function publishChapterContent(_prev: StructureActionState, formDat
       const { total, drafts } = counts[0];
       if (total > 0 && drafts === 0) {
         await client.query(`update chapters set status = 'published', updated_at = now() where id = $1`, [chapterId]);
-        await logActivity(client, session, "chapter.published", target, { items: `${total} ${total === 1 ? "item" : "items"}` });
+        await logActivity(client, session, "chapter.published", target, { items: `${total} ${total === 1 ? "item" : "items"}`, ...handbook });
       }
     }
     return { success: true };

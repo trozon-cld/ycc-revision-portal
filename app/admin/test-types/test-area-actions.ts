@@ -7,19 +7,25 @@ import { getErrorCode, withTransaction } from "@/lib/db/transaction";
 import { logActivity } from "@/lib/audit/log";
 import { TEST_TYPE_NAME_MAX_LENGTH } from "@/lib/limits";
 import { cleanLine } from "@/lib/text";
+import { countOf } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
+import { SHARED_HANDBOOK } from "@/lib/handbook/structure";
+import { loadHandbooks } from "@/lib/handbook/handbooks";
 import { nameInUse } from "@/lib/db/names";
 
 export type TestAreaActionState = FormState;
 
 const MAX_TEST_AREAS = 20;
 const DUPLICATE_NAME = "A test area with this name already exists.";
+const CHOOSE_HANDBOOK = "Choose which Handbook the test area uses. If the list has changed, close this panel and open it again.";
 const NOT_FOUND = "This test area no longer exists.";
 
 export async function createTestArea(_prevState: TestAreaActionState, formData: FormData): Promise<TestAreaActionState> {
   const session = await requireRole(["superadmin"]);
 
   const name = cleanLine(formData.get("name"));
+  // A Handbook number to share, or "own" for new sections and chapters of its own.
+  const choice = String(formData.get("handbook") ?? "");
   const invalid = validateName(name);
   if (invalid) return { error: invalid };
 
@@ -27,6 +33,8 @@ export async function createTestArea(_prevState: TestAreaActionState, formData: 
   try {
     result = await withTransaction<TestAreaActionState>(async (client) => {
       await lockTestAreaOrder(client);
+      const shared = (await loadHandbooks(client)).find((handbook) => String(handbook.no) === choice);
+      if (!shared && choice !== "own") return { error: CHOOSE_HANDBOOK };
       if (await nameInUse(client, "test_areas", name, null)) return { error: DUPLICATE_NAME };
 
       const { rows: counts } = await client.query<{ count: number }>(
@@ -35,16 +43,20 @@ export async function createTestArea(_prevState: TestAreaActionState, formData: 
       if (counts[0].count >= MAX_TEST_AREAS) return { error: `You can have up to ${MAX_TEST_AREAS} test areas.` };
 
       const { rows } = await client.query<{ id: string }>(
-        `insert into test_areas (position, name)
-         select coalesce(max(position), 0) + 1, $1 from test_areas
+        `insert into test_areas (position, name, handbook_no)
+         select coalesce(max(position), 0) + 1, $1,
+                coalesce($2::smallint, greatest(max(handbook_no), (select max(handbook_no) from sections), $3::smallint) + 1)
+         from test_areas
          returning id`,
-        [name]
+        [name, shared?.no ?? null, SHARED_HANDBOOK]
       );
-      await logActivity(client, session, "test_area.created", {
-        type: "test_area",
-        id: rows[0].id,
-        label: name,
-      });
+      await logActivity(
+        client,
+        session,
+        "test_area.created",
+        { type: "test_area", id: rows[0].id, label: name },
+        { handbook: shared ? `Shared with ${shared.name}` : "Its own" }
+      );
       return { success: true };
     });
   } catch (error) {
@@ -163,6 +175,15 @@ export async function deleteTestArea(_prevState: TestAreaActionState, formData: 
         [testAreaId]
       );
       if (counts[0].count > 0) return { error: blockedMessage(counts[0].count) };
+      // Its own Handbook would be left with no test area.
+      await client.query(`select id from test_areas where id = $1 for update`, [testAreaId]);
+      const { rows: left } = await client.query<{ count: number }>(
+        `select count(*)::int as count from sections s join test_areas a on a.handbook_no = s.handbook_no
+         where a.id = $1 and a.handbook_no <> $2
+           and not exists (select 1 from test_areas o where o.handbook_no = a.handbook_no and o.id <> a.id)`,
+        [testAreaId, SHARED_HANDBOOK]
+      );
+      if (left[0].count > 0) return { error: sectionsLeftMessage(left[0].count) };
 
       const { rows } = await client.query<{ position: number; name: string }>(
         `delete from test_areas where id = $1 returning position, name`,
@@ -209,7 +230,12 @@ function blockedMessage(testTypeCount: number) {
   }. Move or delete them before deleting the test area.`;
 }
 
+function sectionsLeftMessage(sectionCount: number) {
+  return `This test area's own Handbook still has ${countOf(sectionCount, "section")}. Delete ${sectionCount === 1 ? "it" : "them"} on the Handbook page first.`;
+}
+
 function revalidateTestAreaPages() {
+  revalidatePath("/admin/handbook", "layout");
   revalidatePath("/admin/test-types");
   revalidatePath("/admin/candidates");
 }

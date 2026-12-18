@@ -51,7 +51,7 @@ export function NewQuestionButton({
                 {chapters
                   .filter((section) => section.chapters.length > 0)
                   .map((section) => (
-                    <optgroup key={section.id} label={section.label}>
+                    <optgroup key={section.id} label={section.group}>
                       {section.chapters.map((chapter) => (
                         <option key={chapter.id} value={chapter.id}>
                           {chapter.label}

@@ -212,7 +212,7 @@ export function PageEditor({
       <Breadcrumbs
         items={[
           { label: "Handbook", href: "/admin/handbook" },
-          { label: chapter.chapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
+          { label: chapter.staffChapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
         ]}
       />
 

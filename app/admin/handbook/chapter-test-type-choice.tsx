@@ -10,7 +10,7 @@ export type ChapterLinking = { label: string; linkedToAll: boolean };
 
 const radioClass = "size-4 shrink-0 accent-primary disabled:opacity-60";
 
-// Submits one "testTypeId" field: a test type's id, or empty for none.
+// Submits one "testTypeId" field: a test type's id, or empty for none. `testAreas`: those using the chapter's Handbook.
 export function ChapterTestTypeChoice({
   testAreas,
   linking,
@@ -35,8 +35,8 @@ export function ChapterTestTypeChoice({
   if (linking.linkedToAll) {
     return (
       <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-ink ring-1 ring-slate-200">
-        Chapters in {linking.label} are in every test type&apos;s book, so {chapterName ? "this chapter is" : "it will be"} in all{" "}
-        {countOf(testTypes.length, "test type")}.
+        Chapters in {linking.label} are in every test type&apos;s book, so {chapterName ? "this chapter is" : "it will be"} in{" "}
+        {testTypes.length === 1 ? testTypes[0].name : `all ${countOf(testTypes.length, "test type")}`}.
       </p>
     );
   }
