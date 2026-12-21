@@ -12,7 +12,7 @@ import type { FormState } from "@/lib/forms";
 import type { ListenMode } from "@/lib/voice/language-store";
 import { lockHandbookStructure } from "@/lib/handbook/structure";
 import { structureLockedError } from "@/lib/handbook/structure-lock";
-import { claimedElsewhere, linkSharedChapters, sharedChapterIds } from "@/lib/handbook/sharing";
+import { claimedElsewhere, linkSharedChapters, sharedChapterIds, testTypeHandbook } from "@/lib/handbook/sharing";
 import { nameInUse } from "@/lib/db/names";
 
 export type TestTypeActionState = FormState;
@@ -22,6 +22,7 @@ const MAX_LINKED_CHAPTERS = 1000;
 // More than any real list of languages; stops a crafted request sending thousands.
 const MAX_LISTEN_LANGUAGES = 100;
 const TEST_AREA_GONE = "That test area no longer exists. Close this panel and open it again.";
+const OTHER_HANDBOOK = "These test areas use different Handbooks, so the test type can't move. Make it again in the other test area.";
 const COVER_PICTURE_GONE = "That picture is no longer in the Media library. Choose another one.";
 const CHAPTERS_CHANGED = "The chapter list has changed. Close this panel and open it again.";
 
@@ -42,8 +43,8 @@ export async function createTestType(
       await lockTestTypeOrder(client);
       if (await nameInUse(client, "test_types", name, null)) return { error: DUPLICATE_NAME };
 
-      const { rows: testAreas } = await client.query<{ name: string }>(
-        `select name from test_areas where id = $1 for key share`,
+      const { rows: testAreas } = await client.query<{ name: string; handbook_no: number }>(
+        `select name, handbook_no from test_areas where id = $1 for key share`,
         [testAreaId]
       );
       if (!testAreas[0]) return { error: TEST_AREA_GONE };
@@ -54,7 +55,7 @@ export async function createTestType(
          returning id`,
         [name, testAreaId]
       );
-      const shared = await linkSharedChapters(client, rows[0].id);
+      const shared = await linkSharedChapters(client, rows[0].id, testAreas[0].handbook_no);
       await logActivity(
         client,
         session,
@@ -231,13 +232,14 @@ export async function moveTestTypeToTestArea(
       );
       if (counts[0].count > 0) return { error: moveBlockedMessage(counts[0].count) };
 
-      const { rows: testAreas } = await client.query<{ id: string; name: string }>(
-        `select id, name from test_areas where id in ($1, $2) for key share`,
+      const { rows: testAreas } = await client.query<{ id: string; name: string; handbook_no: number }>(
+        `select id, name, handbook_no from test_areas where id in ($1, $2) for key share`,
         [testType.test_area_id, testAreaId]
       );
       const from = testAreas.find((testArea) => testArea.id === testType.test_area_id);
       const to = testAreas.find((testArea) => testArea.id === testAreaId);
       if (!to) return { error: TEST_AREA_GONE };
+      if (from?.handbook_no !== to.handbook_no) return { error: OTHER_HANDBOOK };
 
       await client.query(
         `update test_types
@@ -289,15 +291,18 @@ export async function saveTestTypeChapters(
       const testType = await lockTestType(client, testTypeId);
       if (!testType) return { error: "This test type no longer exists." };
       // Chapters linked to every test type are always in; any other chapter belongs to one test type.
-      const shared = await sharedChapterIds(client);
+      const handbookNo = await testTypeHandbook(client, testTypeId);
+      if (handbookNo === null) return { error: "This test type no longer exists." };
+      const shared = await sharedChapterIds(client, handbookNo);
       const claimed = await claimedElsewhere(client, testTypeId, chosen.filter((id) => !shared.includes(id)));
       if (claimed) return { error: claimed };
       const chapterIds = [...new Set([...chosen, ...shared])];
 
       // FOR SHARE keeps these chapters from being deleted until this save commits.
-      const { rows } = await client.query(`select id from chapters where id = any($1::uuid[]) for share`, [
-        chapterIds,
-      ]);
+      const { rows } = await client.query(
+        `select id from chapters where id = any($1::uuid[]) and handbook_no = $2 for share`,
+        [chapterIds, handbookNo]
+      );
       if (rows.length !== chapterIds.length) return { error: CHAPTERS_CHANGED };
 
       const { rows: removed } = await client.query<{ chapter_id: string }>(

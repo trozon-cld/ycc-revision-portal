@@ -5,6 +5,8 @@ import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
 import { formatClock, formatCount } from "@/lib/format";
 import { isUuid } from "@/lib/ids";
 import { firstParam } from "@/lib/params";
+import { pool } from "@/lib/db/pool";
+import { handbookFromParam, loadHandbooks } from "@/lib/handbook/handbooks";
 import { listChapterOptions } from "@/lib/questions/queries";
 import { loadVoiceLanguages } from "@/lib/voice/language-store";
 import { SOURCE_LANGUAGE } from "@/lib/voice/languages";
@@ -52,25 +54,30 @@ export default async function LanguagesPage({ searchParams }: PageProps<"/admin/
   const shown = others.find((language) => language.code === firstParam(params.language)) ?? others[0] ?? null;
   const english = languages.filter((language) => language.code === SOURCE_LANGUAGE);
   const columns = shown ? [...english, shown] : english;
+  const [allSections, handbooks] = await Promise.all([listChapterOptions(), loadHandbooks(pool)]);
+  const handbook = handbooks.length > 1 ? handbookFromParam(handbooks, params.handbook) : null;
+  const sections = handbook ? allSections.filter((section) => section.handbookNo === handbook.no) : allSections;
+  // A chapter of another Handbook is left out when the Handbook filter changes.
+  const chapterKnown = !handbook || sections.some((section) => section.chapters.some((chapter) => chapter.id === chapterParam));
   const filters: LanguageFilters = {
     search: (firstParam(params.q) ?? "").trim().slice(0, 100),
-    chapterId: chapterParam && isUuid(chapterParam) ? chapterParam : null,
+    chapterId: chapterParam && isUuid(chapterParam) && chapterKnown ? chapterParam : null,
+    handbookNo: handbook?.no ?? null,
     language: shown?.code ?? null,
     need: isLanguageNeed(needParam) ? needParam : null,
     kind: isLanguageKind(kindParam) ? kindParam : null,
   };
-  const isFiltered = Boolean(filters.search || filters.chapterId || filters.need || filters.kind);
+  const isFiltered = Boolean(filters.search || filters.chapterId || handbook || filters.need || filters.kind);
 
-  const [matching, counts, totals, sections, usage] = await Promise.all([
+  const [matching, counts, totals, usage] = await Promise.all([
     countLanguageItems(filters),
     countAllLanguageItems(),
     languageTotals(),
-    listChapterOptions(),
     voiceUsageSummary(session.sub),
   ]);
   const page = pageFromParam(firstParam(params.page), matching, LANGUAGE_LIST_PAGE_SIZE);
   const rows = await listLanguageItems(filters, page);
-  const query = { q: filters.search, chapter: filters.chapterId ?? "", language: filters.language ?? "", need: filters.need ?? "", kind: filters.kind ?? "" };
+  const query = { q: filters.search, chapter: filters.chapterId ?? "", ...(handbook ? { handbook: String(handbook.no) } : {}), language: filters.language ?? "", need: filters.need ?? "", kind: filters.kind ?? "" };
   // The same filters with another language shown.
   const showHref = (code: string) => `${BASE_PATH}?${new URLSearchParams({ ...query, language: code }).toString()}`;
   const languageOnly = shown ? `${BASE_PATH}?language=${shown.code}` : BASE_PATH;
@@ -144,12 +151,22 @@ export default async function LanguagesPage({ searchParams }: PageProps<"/admin/
             </option>
           ))}
         </FilterSelect>
+        {handbooks.length > 1 && (
+          <FilterSelect name="handbook" label="Handbook" wide defaultValue={handbook ? String(handbook.no) : ""}>
+            <option value="">All Handbooks</option>
+            {handbooks.map((item) => (
+              <option key={item.no} value={item.no}>
+                {item.name}
+              </option>
+            ))}
+          </FilterSelect>
+        )}
         <FilterSelect name="chapter" label="Chapter" defaultValue={filters.chapterId ?? ""}>
           <option value="">All chapters</option>
           {sections
             .filter((section) => section.chapters.length > 0)
             .map((section) => (
-              <optgroup key={section.id} label={section.label}>
+              <optgroup key={section.id} label={section.group}>
                 {section.chapters.map((chapter) => (
                   <option key={chapter.id} value={chapter.id}>
                     {chapter.label}

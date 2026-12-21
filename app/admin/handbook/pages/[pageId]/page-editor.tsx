@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { handbookPath } from "@/lib/handbook/structure";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BLOCK_LIMITS, parseBlocks, type Block, type BlockType } from "@/lib/content/blocks";
 import type { BookPageData, ResolvedMedia } from "@/lib/content/book";
@@ -211,8 +212,8 @@ export function PageEditor({
     <>
       <Breadcrumbs
         items={[
-          { label: "Handbook", href: "/admin/handbook" },
-          { label: chapter.chapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
+          { label: "Handbook", href: handbookPath(chapter.handbookNo) },
+          { label: chapter.staffChapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
         ]}
       />
 

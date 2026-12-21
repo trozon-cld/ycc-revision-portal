@@ -50,7 +50,7 @@ export async function removeChapterLanguage(session: SessionPayload, chapterId: 
       [chapterId, code, BULK_ABANDONED_AFTER_MINUTES]
     );
     if (running.length) {
-      return { result: { ok: false, error: `${running[0].email ?? "Someone"} is running ${chapter.label} in ${language.name}. Try again when it has finished.` }, paths: [] };
+      return { result: { ok: false, error: `${running[0].email ?? "Someone"} is running ${chapter.fullLabel} in ${language.name}. Try again when it has finished.` }, paths: [] };
     }
     const pages = `select id from content_pages where chapter_id = $1`;
     // Questions by where they sit in the Handbook, as Batch Generate counts them.
@@ -67,12 +67,12 @@ export async function removeChapterLanguage(session: SessionPayload, chapterId: 
     await client.query(`delete from page_audio where language = $2 and content_page_id in (${pages})`, [chapterId, code]);
     await client.query(`delete from question_audio where language = $2 and question_id in (${questions})`, [chapterId, code]);
     if (translations === 0 && files.length === 0) {
-      return { result: { ok: false, error: `${chapter.label} has no ${language.name} translations or audio to remove.` }, paths: [] };
+      return { result: { ok: false, error: `${chapter.fullLabel} has no ${language.name} translations or audio to remove.` }, paths: [] };
     }
     const bytes = files.reduce((sum, file) => sum + Number(file.byte_size), 0);
     const removed = `${countOf(translations, "translation")} and ${countOf(files.length, "audio file")} (${formatBytes(bytes)})`;
-    await logActivity(client, session, "language.listen_removed", { type: "language", id: null, label: `${language.name} · ${chapter.label}` }, { result: `Removed ${removed}` });
-    return { result: { ok: true, message: `Removed ${language.name} from ${chapter.label}: ${removed}.` }, paths: files.map((file) => file.storage_path) };
+    await logActivity(client, session, "language.listen_removed", { type: "language", id: null, label: `${language.name} · ${chapter.fullLabel}` }, { result: `Removed ${removed}` });
+    return { result: { ok: true, message: `Removed ${language.name} from ${chapter.fullLabel}: ${removed}.` }, paths: files.map((file) => file.storage_path) };
   });
   await deleteAudioFilesQuietly(outcome.paths);
   return outcome.result;

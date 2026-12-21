@@ -4,7 +4,8 @@ import { logActivity } from "@/lib/audit/log";
 import { parseBlocks } from "@/lib/content/blocks";
 import { pool } from "@/lib/db/pool";
 import { getErrorCode, withTransaction } from "@/lib/db/transaction";
-import { chapterNumber } from "@/lib/handbook/structure";
+import { OWN_HANDBOOK_SQL, ownHandbookName, taggedChapter } from "@/lib/handbook/handbooks";
+import { CHAPTER_NUMBER, chapterNumber } from "@/lib/handbook/structure";
 import { isUuid } from "@/lib/ids";
 import { questionLogLabel } from "@/lib/questions/labels";
 import { characterCount } from "@/lib/text";
@@ -78,14 +79,14 @@ type PlanRow = {
 
 // The chapter's label as staff lists show it ("05 Environmental awareness and waste control").
 async function chapterLabel(db: PoolClient | typeof pool, chapterId: string): Promise<string | null> {
-  const { rows } = await db.query<{ title: string; number: number }>(
-    `select title, number from (
-       select c.id, c.title, row_number() over (order by s.position, c.position)::int as number
+  const { rows } = await db.query<{ title: string; number: number; own: string[] | null }>(
+    `select title, number, own from (
+       select c.id, c.title, ${OWN_HANDBOOK_SQL} as own, ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id) n
      where n.id = $1`,
     [chapterId]
   );
-  return rows[0] ? `${chapterNumber(rows[0].number)} ${rows[0].title}` : null;
+  return rows[0] ? taggedChapter(`${chapterNumber(rows[0].number)} ${rows[0].title}`, ownHandbookName(rows[0].own)) : null;
 }
 
 // The English text an item sends: a page's translatable texts, or a question and its options.

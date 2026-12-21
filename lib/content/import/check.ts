@@ -2,7 +2,8 @@ import type { PoolClient } from "pg";
 import { AREA_TYPES } from "@/lib/questions/areas";
 import { parseQuestion } from "@/lib/questions/validate";
 import { parseBlocks, type Block } from "@/lib/content/blocks";
-import { validateTitle, normaliseTitle } from "@/lib/handbook/structure";
+import { loadHandbooks, type Handbook } from "@/lib/handbook/handbooks";
+import { SHARED_HANDBOOK, validateTitle, normaliseTitle } from "@/lib/handbook/structure";
 import { ALT_TEXT_MAX_LENGTH } from "@/lib/limits";
 import { isRecord } from "@/lib/text";
 import { readBatch, picturesOf, type Batch, type BatchIssue, type BatchItem, type PictureFileInfo } from "./format";
@@ -18,6 +19,8 @@ export type ChangeCounts = Record<Change, number>;
 export type CheckReport = {
   ok: boolean;
   batchName: string;
+  // The Handbook the batch goes into, e.g. "General and Specialist" or "Leader"; empty when it can't be found.
+  handbook: string;
   chapters: { name: string; found: boolean; items: number; notInBatch: number }[];
   pages: ChangeCounts;
   questions: ChangeCounts;
@@ -40,7 +43,7 @@ const fakeId = (group: number, position: number) => `00000000-0000-4000-8000-${(
 
 export async function checkBatch(db: Db, raw: unknown, files: PictureFileInfo[]): Promise<CheckReport> {
   const report: CheckReport = {
-    ok: false, batchName: "", chapters: [], pages: zero(), questions: zero(), pictures: zero(), pictureChanges: [], publishedChanges: 0, errors: [], notes: [], skipped: [], moreErrors: 0, moreNotes: 0,
+    ok: false, batchName: "", handbook: "", chapters: [], pages: zero(), questions: zero(), pictures: zero(), pictureChanges: [], publishedChanges: 0, errors: [], notes: [], skipped: [], moreErrors: 0, moreNotes: 0,
   };
   const error = (issue: BatchIssue) => (report.errors.length < MAX_REPORTED_ISSUES ? report.errors.push(issue) : report.moreErrors++);
   const note = (issue: BatchIssue) => (report.notes.length < MAX_REPORTED_ISSUES ? report.notes.push(issue) : report.moreNotes++);
@@ -96,13 +99,20 @@ export async function checkBatch(db: Db, raw: unknown, files: PictureFileInfo[])
   for (const [lower] of listed) if (!used.has(lower)) note(general(`The picture ${batch.pictures.find((p) => p.file.toLowerCase() === lower)?.file} is listed but not used by any item; it won't be uploaded.`));
   for (const file of files) if (!listed.has(file.name.toLowerCase())) note(general(`${file.name} is in the pictures folder but not in the pictures list; it won't be uploaded.`));
 
-  // Chapters, by their exact name in the portal.
-  const { rows: chapterRows } = await db.query<{ id: string; title: string }>(`select id, title from chapters`);
+  // Chapters, by their exact name in the batch's Handbook (the same title can be in another one).
+  const target = await batchHandbook(db, batch.testArea);
+  if ("error" in target) {
+    error(general(target.error));
+    return report;
+  }
+  const { handbook } = target;
+  report.handbook = handbook.name;
+  const { rows: chapterRows } = await db.query<{ id: string; title: string }>(`select id, title from chapters where handbook_no = $1`, [handbook.no]);
   const chapterByName = new Map(chapterRows.map((row) => [row.title.toLowerCase(), row]));
   const chapterIdOf = new Map<string, string>();
   for (const chapter of batch.chapters) {
     const found = chapterByName.get(chapter.chapter.toLowerCase());
-    if (!found) error(general(`The chapter "${chapter.chapter}" doesn't exist in the portal. Check its name on the Handbook page.`));
+    if (!found) error(general(`The chapter "${chapter.chapter}" doesn't exist in the ${handbook.own ? `${handbook.name} Handbook` : "portal"}. Check its name on the Handbook page.`));
     else if (found.title !== chapter.chapter) error(general(`The chapter "${chapter.chapter}" is called "${found.title}" in the portal. Use the exact name.`));
     else chapterIdOf.set(chapter.chapter, found.id);
   }
@@ -226,6 +236,19 @@ export async function checkBatch(db: Db, raw: unknown, files: PictureFileInfo[])
   });
   report.ok = report.errors.length === 0 && report.moreErrors === 0;
   return report;
+}
+
+// The Handbook a batch goes into: its test area's, or General and Specialist's when it names none.
+export async function batchHandbook(db: Db, testArea: string | null): Promise<{ handbook: Handbook } | { error: string }> {
+  const handbooks = await loadHandbooks(db);
+  let no = SHARED_HANDBOOK;
+  if (testArea !== null) {
+    const { rows } = await db.query<{ name: string; handbook_no: number }>(`select name, handbook_no from test_areas where lower(name) = lower($1)`, [testArea]);
+    if (!rows[0]) return { error: `This batch is for the test area "${testArea}", which doesn't exist in the portal. Add it on the Test Types page, or check its name.` };
+    if (rows[0].name !== testArea) return { error: `This batch is for the test area "${testArea}", which is called "${rows[0].name}" in the portal. Use the exact name.` };
+    no = rows[0].handbook_no;
+  }
+  return { handbook: handbooks.find((item) => item.no === no)! };
 }
 
 type QuestionRow = {

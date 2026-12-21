@@ -449,6 +449,7 @@ function describeDetails(details: Record<string, string>): string | null {
   // Entries before 0037 use the old detail names (group, category…); both are read.
   const testArea = details.testArea ?? details.group;
   if (testArea) parts.push(`Test area: ${testArea}`);
+  if (details.handbook) parts.push(`Handbook: ${details.handbook}`);
   if (details.section) parts.push(`Section: ${details.section}`);
   if (details.chapter) parts.push(`Chapter: ${details.chapter}`);
   if (details.chapters) parts.push(`Chapters: ${details.chapters}`);

@@ -7,6 +7,19 @@ export type StructureActionState = FormState;
 
 export const MAX_SECTIONS = 26;
 
+// Test areas with the same Handbook number share its sections and chapters (0045). 1: General and Specialist.
+export const SHARED_HANDBOOK = 1;
+export const MAX_HANDBOOK_NO = 32767;
+
+// The Handbook page opened on one Handbook; the shared one is its default.
+export const handbookPath = (no: number) => (no === SHARED_HANDBOOK ? "/admin/handbook" : `/admin/handbook?handbook=${no}`);
+
+// For queries with `chapters c join sections s`: Handbook order, a chapter's place in it, and its
+// fixed number within its own Handbook.
+export const HANDBOOK_ORDER = "s.handbook_no, s.position, c.position";
+export const HANDBOOK_PLACE = `(row_number() over (order by ${HANDBOOK_ORDER}))::int`;
+export const CHAPTER_NUMBER = "(row_number() over (partition by s.handbook_no order by s.position, c.position))::int";
+
 // Serialises every change to the items' order within chapters; reads are not blocked.
 export async function lockHandbookOrder(client: PoolClient) {
   await client.query(`lock table handbook_items in share row exclusive mode`);
@@ -35,14 +48,14 @@ export function chapterNumber(number: number): string {
   return String(number).padStart(2, "0");
 }
 
-// Chapters as a reader numbers them: across the whole Handbook (staff lists), or within a test type's book
+// Chapters as a reader numbers them: across their Handbook (staff lists), or within a test type's book
 // (its linked chapters, drafts included), so a specialist chapter is 17. Chapters outside that book get no number.
 export function numberedChapters(testTypeParam?: string): string {
   const columns = `c.id, c.title, c.status, s.position as section_position, s.title as section_title,
-         (row_number() over (order by s.position, c.position))::int as place`;
+         ${HANDBOOK_PLACE} as place`;
   if (!testTypeParam) {
     return `numbered as (
-  select ${columns}, (row_number() over (order by s.position, c.position))::int as number
+  select ${columns}, ${CHAPTER_NUMBER} as number
   from chapters c join sections s on s.id = c.section_id
 )`;
   }

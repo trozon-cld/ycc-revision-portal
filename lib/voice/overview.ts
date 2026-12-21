@@ -1,6 +1,7 @@
 import { pool } from "@/lib/db/pool";
 import { escapeLike } from "@/lib/db/like";
-import { chapterNumber } from "@/lib/handbook/structure";
+import { OWN_HANDBOOK_SQL, ownHandbookName, taggedChapter } from "@/lib/handbook/handbooks";
+import { CHAPTER_NUMBER, HANDBOOK_PLACE, chapterNumber } from "@/lib/handbook/structure";
 import { parseQuestionRef, questionLogLabel } from "@/lib/questions/labels";
 import { loadVoiceLanguages } from "./language-store";
 import { SOURCE_LANGUAGE } from "./languages";
@@ -30,6 +31,8 @@ export const LANGUAGE_KIND_LABELS: Record<LanguageKind, string> = { page: "Text 
 export type LanguageFilters = {
   search: string;
   chapterId: string | null;
+  // Only this Handbook's items; null for every Handbook.
+  handbookNo: number | null;
   language: string | null;
   need: LanguageNeed | null;
   kind: LanguageKind | null;
@@ -147,6 +150,10 @@ function where(filters: LanguageFilters, params: unknown[]): string {
     params.push(filters.chapterId);
     parts.push(`x.chapter_id = $${params.length}`);
   }
+  if (filters.handbookNo !== null) {
+    params.push(filters.handbookNo);
+    parts.push(`x.chapter_id in (select id from chapters where handbook_no = $${params.length})`);
+  }
   if (filters.kind) {
     params.push(filters.kind);
     parts.push(`x.kind = $${params.length}`);
@@ -207,6 +214,7 @@ type RawRow = {
   content_version: number;
   number: number | null;
   chapter_title: string;
+  own: string[] | null;
   // Questions: source_version is 1 when made from the current English, 0 otherwise (as the editor shows it).
   translations: { language: string; source_version: number; revision: number; status: "draft" | "checked"; auto: boolean }[];
   audio: { language: string; source_version: number; duration_ms: number }[];
@@ -223,11 +231,11 @@ export async function listLanguageItems(filters: LanguageFilters, page: number):
   const { rows } = await pool.query<RawRow>(
     `${STATES},
      numbered as (
-       select c.id, c.title, s.position as section_position, c.position,
-              row_number() over (order by s.position, c.position)::int as number
+       select c.id, c.title, ${HANDBOOK_PLACE} as place, ${OWN_HANDBOOK_SQL} as own,
+              ${CHAPTER_NUMBER} as number
        from chapters c join sections s on s.id = c.section_id
      )
-     select x.kind, x.id, x.title, x.ref_no, x.status, x.supported, x.content_version, n.number, n.title as chapter_title,
+     select x.kind, x.id, x.title, x.ref_no, x.status, x.supported, x.content_version, n.number, n.title as chapter_title, n.own,
             case when x.kind = 'page' then
               coalesce((select json_agg(json_build_object('language', t.language, 'source_version', t.source_version,
                                                           'revision', t.revision, 'status', t.status, 'auto', t.checked_automatically))
@@ -253,7 +261,7 @@ export async function listLanguageItems(filters: LanguageFilters, page: number):
      from items x
      join numbered n on n.id = x.chapter_id
      where ${condition}
-     order by n.section_position, n.position, x.position nulls last, x.title, x.id
+     order by n.place, x.position nulls last, x.title, x.id
      limit $${params.length - 1} offset $${params.length}`,
     params
   );
@@ -281,7 +289,7 @@ export async function listLanguageItems(filters: LanguageFilters, page: number):
       id: row.id,
       title: row.kind === "page" ? row.title : questionLogLabel(row.ref_no ?? 0, row.title, EXCERPT_LENGTH),
       status: row.status,
-      chapterLabel: `${row.number === null ? "" : `${chapterNumber(row.number)} `}${row.chapter_title}`,
+      chapterLabel: taggedChapter(`${row.number === null ? "" : `${chapterNumber(row.number)} `}${row.chapter_title}`, ownHandbookName(row.own)),
       states,
     };
   });

@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import { pool } from "@/lib/db/pool";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { OWN_HANDBOOK_SQL, ownHandbookName, taggedChapter, taggedSection } from "@/lib/handbook/handbooks";
+import { CHAPTER_NUMBER, HANDBOOK_ORDER, HANDBOOK_PLACE, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { sourceSearchPattern } from "@/lib/content/import/format";
 import { escapeLike } from "@/lib/db/like";
 import { NEEDS_AREAS_SQL } from "./areas";
@@ -38,13 +39,14 @@ export type BankRow = {
   needsAreas: boolean;
 };
 
-export type ChapterOption = { id: string; label: string };
-export type SectionOptions = { id: string; label: string; chapters: ChapterOption[] };
+// `label` as candidates see it; `fullLabel` (section: `group`) names the Handbook too when it isn't the shared one.
+export type ChapterOption = { id: string; label: string; fullLabel: string };
+export type SectionOptions = { id: string; label: string; group: string; handbookNo: number; chapters: ChapterOption[] };
 
 const NUMBERED_CHAPTERS = `
   numbered as (
-    select c.id, c.title, c.section_id, s.position as section_position, c.position,
-           row_number() over (order by s.position, c.position)::int as number
+    select c.id, c.title, c.section_id, ${HANDBOOK_PLACE} as place, ${OWN_HANDBOOK_SQL} as own,
+           ${CHAPTER_NUMBER} as number
     from chapters c join sections s on s.id = c.section_id
   )`;
 
@@ -83,6 +85,7 @@ export async function listBankQuestions(filters: BankFilters, page: number): Pro
     has_picture: boolean;
     chapter_number: number;
     chapter_title: string;
+    own: string[] | null;
     book_chapter: number | null;
     in_practice: boolean;
     in_mock: boolean;
@@ -90,14 +93,14 @@ export async function listBankQuestions(filters: BankFilters, page: number): Pro
   }>(
     `with ${NUMBERED_CHAPTERS}
      select q.id, q.ref_no, q.type, q.status, q.stem_text, q.stem_media_id is not null as has_picture, ${NEEDS_AREAS_SQL} as needs_areas,
-            n.number as chapter_number, n.title as chapter_title, hn.number as book_chapter,
+            n.number as chapter_number, n.title as chapter_title, n.own, hn.number as book_chapter,
             q.in_practice, q.in_mock
      from questions q
      join numbered n on n.id = q.chapter_id
      left join handbook_items hi on hi.question_id = q.id
      left join numbered hn on hn.id = hi.chapter_id
      ${BANK_WHERE}
-     order by n.section_position, n.position, q.ref_no
+     order by n.place, q.ref_no
      limit $10 offset $11`,
     [...bankValues(filters), BANK_PAGE_SIZE, (page - 1) * BANK_PAGE_SIZE]
   );
@@ -108,7 +111,7 @@ export async function listBankQuestions(filters: BankFilters, page: number): Pro
     status: row.status,
     stemText: row.stem_text,
     hasPicture: row.has_picture,
-    chapterLabel: `${chapterNumber(row.chapter_number)} ${row.chapter_title}`,
+    chapterLabel: taggedChapter(`${chapterNumber(row.chapter_number)} ${row.chapter_title}`, ownHandbookName(row.own)),
     bookChapter: row.book_chapter === null ? null : chapterNumber(row.book_chapter),
     inPractice: row.in_practice,
     inMock: row.in_mock,
@@ -127,26 +130,31 @@ export async function listChapterOptions(): Promise<SectionOptions[]> {
     section_id: string;
     section_position: number;
     section_title: string;
+    handbook_no: number;
+    own: string[] | null;
     chapter_id: string | null;
     chapter_title: string | null;
     number: number | null;
   }>(
-    `select s.id as section_id, s.position as section_position, s.title as section_title,
+    `select s.id as section_id, s.position as section_position, s.title as section_title, s.handbook_no, ${OWN_HANDBOOK_SQL} as own,
             c.id as chapter_id, c.title as chapter_title,
             case when c.id is null then null
-                 else row_number() over (partition by c.id is null order by s.position, c.position)::int end as number
+                 else row_number() over (partition by c.id is null, s.handbook_no order by s.position, c.position)::int end as number
      from sections s left join chapters c on c.section_id = s.id
-     order by s.position, c.position`
+     order by ${HANDBOOK_ORDER}`
   );
   const sections: SectionOptions[] = [];
   for (const row of rows) {
+    const own = ownHandbookName(row.own);
     let section = sections.at(-1);
     if (!section || section.id !== row.section_id) {
-      section = { id: row.section_id, label: `${sectionLetter(row.section_position)} · ${row.section_title}`, chapters: [] };
+      const label = `${sectionLetter(row.section_position)} · ${row.section_title}`;
+      section = { id: row.section_id, label, group: taggedSection(label, own), handbookNo: row.handbook_no, chapters: [] };
       sections.push(section);
     }
     if (row.chapter_id && row.number !== null) {
-      section.chapters.push({ id: row.chapter_id, label: `${chapterNumber(row.number)} ${row.chapter_title}` });
+      const label = `${chapterNumber(row.number)} ${row.chapter_title}`;
+      section.chapters.push({ id: row.chapter_id, label, fullLabel: taggedChapter(label, own) });
     }
   }
   return sections;

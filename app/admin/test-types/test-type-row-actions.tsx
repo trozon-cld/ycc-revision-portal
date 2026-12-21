@@ -12,7 +12,7 @@ import { TestTypeListenForm, type ListenLanguageOption } from "./test-type-liste
 import { TestTypeChaptersForm, type ChapterOutline } from "./test-type-chapters-form";
 import { TestTypeCoversForm, type CoverChoice } from "./test-type-covers-form";
 
-export type TestAreaOption = { id: string; name: string };
+export type TestAreaOption = { id: string; name: string; handbookNo: number };
 
 export function NewTestTypeButton({ testAreas }: { testAreas: TestAreaOption[] }) {
   return (
@@ -68,6 +68,7 @@ export function TestTypeRowActions({
   structureLocked: boolean;
   outline: ChapterOutline;
   linkedChapterIds: string[];
+  // Those using the same Handbook: a test type can't move to another one.
   otherTestAreas: TestAreaOption[];
   covers: { front: CoverChoice | null; back: CoverChoice | null };
   storageReady: boolean;

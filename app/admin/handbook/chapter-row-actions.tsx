@@ -24,6 +24,7 @@ import { countOf } from "@/lib/format";
 import { ChapterTestTypeChoice, type ChapterLinking } from "./chapter-test-type-choice";
 import type { SectionOption } from "./section-row-actions";
 
+// Sections and test areas of the Handbook the page is open on.
 export function NewChapterButton({ sections, testAreas }: { sections: SectionOption[]; testAreas: TestAreaOption[] }) {
   return (
     <PanelButton label="New chapter" title="New chapter">

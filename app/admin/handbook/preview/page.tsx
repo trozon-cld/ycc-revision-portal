@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/guard";
 import { CONTENT_EDITORS } from "@/lib/auth/content-editors";
-import { loadBookCovers, loadPreviewBook, loadPreviewOptions } from "@/lib/content/preview";
+import { pool } from "@/lib/db/pool";
+import { loadHandbooks } from "@/lib/handbook/handbooks";
+import { handbookPath } from "@/lib/handbook/structure";
+import { handbookScope, loadBookCovers, loadPreviewBook, loadPreviewOptions } from "@/lib/content/preview";
 import { isUuid } from "@/lib/ids";
 import { firstParam } from "@/lib/params";
 import { PageHeader } from "@/components/admin/page-header";
@@ -16,13 +19,21 @@ export const metadata: Metadata = { title: "Book Preview" };
 export default async function BookPreviewPage({ searchParams }: PageProps<"/admin/handbook/preview">) {
   await requireRole(CONTENT_EDITORS);
   const params = await searchParams;
-  const options = await loadPreviewOptions();
+  const [options, handbooks] = await Promise.all([loadPreviewOptions(), loadHandbooks(pool)]);
   const chapterId = pick(params.chapter, options.chapters.map((chapter) => chapter.id));
   const testTypeId = pick(params.testType, options.testTypes.map((testType) => testType.id));
+  // One Handbook's book at a time when there is more than one: a chosen test type's or chapter's, else the one asked for.
+  const several = handbooks.length > 1;
+  const scope = firstParam(params.testType);
+  const handbook =
+    handbooks.find((item) => item.no === options.testTypes.find((testType) => testType.id === testTypeId)?.handbookNo) ??
+    handbooks.find((item) => item.no === options.chapters.find((chapter) => chapter.id === chapterId)?.handbookNo) ??
+    handbooks.find((item) => handbookScope(item.no) === scope) ??
+    handbooks[0];
   const includeDrafts = firstParam(params.content) !== "published";
   // Covers belong to a test type's whole book, not to a single chapter.
   const [book, covers] = await Promise.all([
-    loadPreviewBook({ chapterId, testTypeId, includeDrafts }),
+    loadPreviewBook({ chapterId, testTypeId, includeDrafts, handbookNo: several ? handbook.no : null }),
     testTypeId && !chapterId ? loadBookCovers(testTypeId) : null,
   ]);
 
@@ -31,13 +42,13 @@ export default async function BookPreviewPage({ searchParams }: PageProps<"/admi
   // With a test type the reader numbers chapters in that book; the summary follows it.
   const chapterInBook = testTypeId ? book.pages[0]?.chapterLabel : undefined;
   const summary = [
-    chapter ? (chapterInBook ?? chapter.label) : countOf(book.chapterCount, "chapter"),
+    chapter ? (chapterInBook ?? chapter.fullLabel) : countOf(book.chapterCount, "chapter"),
     countOf(book.pages.length, "item"),
     ...(includeDrafts && book.drafts > 0 ? [`${book.drafts} marked Draft`] : []),
   ].join(" · ");
 
   const filters = (
-    <FilterBar action="/admin/handbook/preview" clearHref="/admin/handbook/preview" isFiltered={Boolean(chapterId || testTypeId || !includeDrafts)}>
+    <FilterBar action="/admin/handbook/preview" clearHref="/admin/handbook/preview" isFiltered={Boolean(chapterId || testTypeId || !includeDrafts || handbook.own)}>
       <FilterSelect name="chapter" label="Show" defaultValue={chapterId ?? ""} wide>
         <option value="">Whole book</option>
         {sections.map((section) => (
@@ -52,8 +63,16 @@ export default async function BookPreviewPage({ searchParams }: PageProps<"/admi
           </optgroup>
         ))}
       </FilterSelect>
-      <FilterSelect name="testType" label="As test type" defaultValue={testTypeId ?? ""} wide>
-        <option value="">All test types</option>
+      <FilterSelect name="testType" label="As test type" defaultValue={testTypeId ?? (handbook.own ? handbookScope(handbook.no) : "")} wide>
+        {several ? (
+          handbooks.map((item) => (
+            <option key={item.no} value={item.own ? handbookScope(item.no) : ""}>
+              All test types: {item.name}
+            </option>
+          ))
+        ) : (
+          <option value="">All test types</option>
+        )}
         {options.testTypes.map((testType) => (
           <option key={testType.id} value={testType.id}>
             {testType.label}
@@ -86,8 +105,8 @@ export default async function BookPreviewPage({ searchParams }: PageProps<"/admi
     <>
       <Breadcrumbs
         items={[
-          { label: "Handbook", href: "/admin/handbook" },
-          ...(chapter ? [{ label: chapter.label, href: `/admin/handbook/chapters/${chapter.id}` }] : []),
+          { label: "Handbook", href: handbookPath(handbook.no) },
+          ...(chapter ? [{ label: chapter.fullLabel, href: `/admin/handbook/chapters/${chapter.id}` }] : []),
           { label: "Preview", current: true },
         ]}
       />

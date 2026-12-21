@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { handbookPath } from "@/lib/handbook/structure";
 import { useDeferredValue, useMemo, useState, useTransition } from "react";
 import type { Block } from "@/lib/content/blocks";
 import type { BookPageData, ResolvedMedia } from "@/lib/content/book";
@@ -118,8 +119,8 @@ export function TranslationsEditor({
     <>
       <Breadcrumbs
         items={[
-          { label: "Handbook", href: "/admin/handbook" },
-          { label: chapter.chapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
+          { label: "Handbook", href: handbookPath(chapter.handbookNo) },
+          { label: chapter.staffChapterLabel, href: `/admin/handbook/chapters/${chapter.id}` },
           { label: pageTitle, href: `/admin/handbook/pages/${pageId}` },
         ]}
       />

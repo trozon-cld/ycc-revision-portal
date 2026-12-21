@@ -196,6 +196,12 @@ function CheckResult({ fileName, report }: { fileName: string; report: CheckRepo
         {report.ok ? <Badge tone="success">No problems found</Badge> : <Badge tone="danger">{countOf(errorCount, "problem")} to fix</Badge>}
       </div>
 
+      {report.handbook && (
+        <p className="text-sm text-ink">
+          Handbook: <strong className="font-medium">{report.handbook}</strong>
+        </p>
+      )}
+
       <Table columns={["Content", "New", "Would update", "Unchanged"]} isEmpty={false} emptyMessage="">
         <CountsRow label="Pages" counts={report.pages} />
         <CountsRow label="Questions" counts={report.questions} />

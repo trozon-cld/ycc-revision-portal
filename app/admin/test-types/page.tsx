@@ -3,7 +3,8 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/guard";
 import { pool } from "@/lib/db/pool";
 import { getSignedUrls, isStorageConfigured } from "@/lib/storage/storage";
-import { chapterNumber, sectionLetter } from "@/lib/handbook/structure";
+import { loadHandbooks } from "@/lib/handbook/handbooks";
+import { HANDBOOK_ORDER, chapterNumber, sectionLetter } from "@/lib/handbook/structure";
 import { Badge } from "@/components/admin/badge";
 import { PageHeader } from "@/components/admin/page-header";
 import { Cell, Row, Table } from "@/components/admin/table";
@@ -22,6 +23,7 @@ export const metadata: Metadata = { title: "Test Types" };
 interface TestAreaRow {
   id: string;
   name: string;
+  handbook_no: number;
 }
 
 interface TestTypeRow {
@@ -54,6 +56,7 @@ interface OutlineRow {
   section_position: number;
   section_title: string;
   linked_to_all: boolean;
+  handbook_no: number;
   chapter_id: string | null;
   chapter_title: string | null;
   number: number | null;
@@ -62,8 +65,8 @@ interface OutlineRow {
 export default async function TestTypesPage() {
   await requireRole(["superadmin"]);
 
-  const [{ rows: testAreas }, { rows: testTypes }, { rows: outlineRows }, { rows: links }, { rows: coverRows }, lock] = await Promise.all([
-    pool.query<TestAreaRow>(`select id, name from test_areas order by position`),
+  const [{ rows: testAreas }, { rows: testTypes }, { rows: outlineRows }, { rows: links }, { rows: coverRows }, lock, handbooks] = await Promise.all([
+    pool.query<TestAreaRow>(`select id, name, handbook_no from test_areas order by position`),
     // A candidate counts once, whether the test type is their assigned one, their current one, or both.
     pool.query<TestTypeRow>(
       `select c.id, c.test_area_id, c.name, c.listen_mode,
@@ -76,12 +79,12 @@ export default async function TestTypesPage() {
        order by c.position`
     ),
     pool.query<OutlineRow>(
-      `select s.id as section_id, s.position as section_position, s.title as section_title, s.linked_to_all,
+      `select s.id as section_id, s.position as section_position, s.title as section_title, s.linked_to_all, s.handbook_no,
               c.id as chapter_id, c.title as chapter_title,
-              (row_number() over (partition by c.id is not null order by s.position, c.position))::int as number
+              (row_number() over (partition by c.id is not null, s.handbook_no order by s.position, c.position))::int as number
        from sections s
        left join chapters c on c.section_id = s.id
-       order by s.position, c.position`
+       order by ${HANDBOOK_ORDER}`
     ),
     pool.query<{ test_type_id: string; chapter_id: string }>(`select test_type_id, chapter_id from test_type_chapters`),
     pool.query<CoverRow>(
@@ -91,6 +94,7 @@ export default async function TestTypesPage() {
        join media m on m.id = s.media_id`
     ),
     loadStructureLockView(),
+    loadHandbooks(pool),
   ]);
 
   // Languages a test type can offer besides English: live and draft ones (drafts are offered once they go live).
@@ -122,14 +126,14 @@ export default async function TestTypesPage() {
     coversByTestType.set(row.test_type_id, entry);
   }
 
-  const outline = buildOutline(outlineRows, links, testTypes);
-  const totalChapters = outline.reduce((sum, section) => sum + section.chapters.length, 0);
+  // A test type only has chapters of the Handbook its test area uses.
+  const outlines = new Map(handbooks.map((handbook) => [handbook.no, buildOutline(outlineRows.filter((row) => row.handbook_no === handbook.no), links, testTypes)]));
   const linkedByTestType = new Map<string, string[]>();
   for (const link of links) {
     linkedByTestType.set(link.test_type_id, [...(linkedByTestType.get(link.test_type_id) ?? []), link.chapter_id]);
   }
 
-  const testAreaOptions: TestAreaOption[] = testAreas.map((testArea) => ({ id: testArea.id, name: testArea.name }));
+  const testAreaOptions: TestAreaOption[] = testAreas.map((testArea) => ({ id: testArea.id, name: testArea.name, handbookNo: testArea.handbook_no }));
 
   return (
     <>
@@ -138,7 +142,7 @@ export default async function TestTypesPage() {
         description={`${countOf(testAreas.length, "test area", "test areas")} · ${countOf(testTypes.length, "test type", "test types")}`}
         actions={
           <>
-            <NewTestAreaButton />
+            <NewTestAreaButton handbooks={handbooks} />
             <NewTestTypeButton testAreas={testAreaOptions} />
           </>
         }
@@ -154,6 +158,10 @@ export default async function TestTypesPage() {
         {testAreas.map((testArea, testAreaIndex) => {
           const testAreaTestTypes = testTypes.filter((testType) => testType.test_area_id === testArea.id);
           const headingId = `test-area-${testArea.id}`;
+          const outline = outlines.get(testArea.handbook_no) ?? [];
+          const totalChapters = outline.reduce((sum, section) => sum + section.chapters.length, 0);
+          const handbook = handbooks.find((item) => item.no === testArea.handbook_no);
+          const alone = !testAreas.some((other) => other.id !== testArea.id && other.handbook_no === testArea.handbook_no);
           return (
             <section key={testArea.id} aria-labelledby={headingId}>
               <div className="mb-2 flex items-center justify-between gap-3">
@@ -161,12 +169,16 @@ export default async function TestTypesPage() {
                   <h2 id={headingId} className="text-base font-semibold text-ink [overflow-wrap:anywhere]">
                     {testArea.name}
                   </h2>
-                  <p className="text-sm text-slate-600">{countOf(testAreaTestTypes.length, "test type", "test types")}</p>
+                  <p className="text-sm text-slate-600">
+                    {countOf(testAreaTestTypes.length, "test type", "test types")}
+                    {handbooks.length > 1 && (alone ? " · Has its own Handbook" : ` · Uses the ${handbook?.name} Handbook`)}
+                  </p>
                 </div>
                 <TestAreaRowActions
                   id={testArea.id}
                   name={testArea.name}
                   testTypeCount={testAreaTestTypes.length}
+                  sectionsLeft={alone && handbook?.own ? outline.length : 0}
                   isFirst={testAreaIndex === 0}
                   isLast={testAreaIndex === testAreas.length - 1}
                 />
@@ -216,7 +228,7 @@ export default async function TestTypesPage() {
                           structureLocked={lock.locked}
                           outline={outline}
                           linkedChapterIds={linked}
-                          otherTestAreas={testAreaOptions.filter((option) => option.id !== testArea.id)}
+                          otherTestAreas={testAreaOptions.filter((option) => option.id !== testArea.id && option.handbookNo === testArea.handbook_no)}
                           covers={covers}
                           storageReady={storageReady}
                           listenMode={testType.listen_mode}

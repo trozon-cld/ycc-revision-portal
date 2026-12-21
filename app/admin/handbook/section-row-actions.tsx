@@ -11,12 +11,14 @@ const LINKING_HINT = "Each chapter in it is in every test type's book (like A–
 
 export type SectionOption = { id: string; label: string; linkedToAll: boolean };
 
-export function NewSectionButton() {
+// `handbook`: the one the page is open on; null while there is only one.
+export function NewSectionButton({ handbook }: { handbook: { no: number; name: string } | null }) {
   return (
     <PanelButton label="New section" title="New section" variant="secondary">
       {(close) => (
         <ActionForm
           action={createSection}
+          hidden={handbook ? { handbookNo: String(handbook.no) } : undefined}
           submitLabel="Add section"
           pendingLabel="Adding…"
           successMessage="Section added."
@@ -26,7 +28,12 @@ export function NewSectionButton() {
           <Field id="new-section-title" label="Section title" hint="It's added at the end. You can move it afterwards.">
             <input id="new-section-title" name="title" type="text" required maxLength={TITLE_MAX_LENGTH} className={inputClass} />
           </Field>
-          <LinkingCheckbox id="new-section-linked" defaultChecked={false} />
+          {handbook && (
+            <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-ink ring-1 ring-slate-200">
+              It goes in the <strong className="font-medium">{handbook.name}</strong> Handbook.
+            </p>
+          )}
+          <LinkingCheckbox id="new-section-linked" defaultChecked={false} perHandbook={handbook !== null} />
         </ActionForm>
       )}
     </PanelButton>
@@ -41,6 +48,7 @@ export function SectionRowActions({
   linkedToAll,
   isFirst,
   isLast,
+  perHandbook,
 }: {
   id: string;
   label: string;
@@ -49,6 +57,8 @@ export function SectionRowActions({
   linkedToAll: boolean;
   isFirst: boolean;
   isLast: boolean;
+  // More than one Handbook: "every test type" needs to say whose.
+  perHandbook: boolean;
 }) {
   const hidden = { sectionId: id };
 
@@ -111,7 +121,7 @@ export function SectionRowActions({
           onSuccess={close}
           onCancel={close}
         >
-          <LinkingCheckbox id={`linked-${id}`} defaultChecked={linkedToAll} />
+          <LinkingCheckbox id={`linked-${id}`} defaultChecked={linkedToAll} perHandbook={perHandbook} />
         </ActionForm>
       ),
   });
@@ -163,7 +173,7 @@ export function SectionRowActions({
   return <RowActions label={`Actions for section ${title}`} actions={actions} />;
 }
 
-function LinkingCheckbox({ id, defaultChecked }: { id: string; defaultChecked: boolean }) {
+function LinkingCheckbox({ id, defaultChecked, perHandbook }: { id: string; defaultChecked: boolean; perHandbook: boolean }) {
   return (
     <div className="flex items-start gap-3">
       <input id={id} name="linkedToAll" type="checkbox" defaultChecked={defaultChecked} aria-describedby={`${id}-hint`} className="mt-0.5 size-4 shrink-0 accent-primary" />
@@ -173,6 +183,7 @@ function LinkingCheckbox({ id, defaultChecked }: { id: string; defaultChecked: b
         </label>
         <p id={`${id}-hint`} className="text-sm text-slate-600">
           {LINKING_HINT}
+          {perHandbook && " Only test types that use the same Handbook count."}
         </p>
       </div>
     </div>
