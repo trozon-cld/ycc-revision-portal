@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { Icon } from "@/components/icons";
 
-type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { id: string; look: "candidate" | "staff" };
+type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { id: string; look: "candidate" | "staff"; startShown?: boolean };
 
 // Space kept at the field's end for the button, and the button's own look, per side of the portal.
 const LOOKS = {
@@ -13,8 +13,8 @@ const LOOKS = {
 
 // A password field with its own Show/Hide button, the same in every browser (Edge's built-in eye is turned off).
 // The password is hidden again whenever its form is sent, so password managers still see a password field.
-export function PasswordInput({ id, look, className, disabled, ...rest }: Props) {
-  const [shown, setShown] = useState(false);
+export function PasswordInput({ id, look, className, disabled, startShown = false, ...rest }: Props) {
+  const [shown, setShown] = useState(startShown);
   const [said, setSaid] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const style = LOOKS[look];

@@ -5,11 +5,11 @@ import { Field } from "@/components/admin/field";
 import { PanelButton } from "@/components/admin/row-actions";
 import { inputClass } from "@/components/admin/styles";
 import { NAME_MAX_LENGTH } from "@/lib/users/name";
-import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/users/credentials";
+import { MAX_EMAIL_LENGTH } from "@/lib/users/credentials";
 import { createCandidate } from "./actions";
 import { AccessLengthField } from "./access-length-field";
+import { GeneratedPasswordField } from "./generated-password-field";
 import { TestTypeOptions, type TestTypeChoice } from "./test-type-options";
-import { PasswordInput } from "@/components/password-input";
 
 export function NewCandidateButton({
   testTypes,
@@ -42,18 +42,7 @@ export function NewCandidateButton({
           <Field id="new-candidate-email" label="Email">
             <input id="new-candidate-email" name="email" type="email" maxLength={MAX_EMAIL_LENGTH} required autoComplete="off" className={inputClass} />
           </Field>
-          <Field id="new-candidate-password" label="Password" hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}>
-            <PasswordInput
-              look="staff"
-              id="new-candidate-password"
-              name="password"
-              required
-              minLength={MIN_PASSWORD_LENGTH}
-              maxLength={MAX_PASSWORD_LENGTH}
-              autoComplete="new-password"
-              className={inputClass}
-            />
-          </Field>
+          <GeneratedPasswordField id="new-candidate-password" />
           <Field
             id="new-candidate-test-type"
             label="Test type"

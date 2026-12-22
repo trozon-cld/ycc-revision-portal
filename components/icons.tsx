@@ -5,6 +5,7 @@ import { ArchiveIcon } from "@phosphor-icons/react/dist/ssr/Archive";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowCounterClockwise";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/ssr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/ssr/ArrowUp";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowsClockwise";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/ssr/BookOpen";
 import { BuildingsIcon } from "@phosphor-icons/react/dist/ssr/Buildings";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
@@ -78,6 +79,7 @@ const ICONS = {
   drag: DotsSixVerticalIcon,
   add: PlusIcon,
   duplicate: CopyIcon,
+  "new-password": ArrowsClockwiseIcon,
   delete: TrashIcon,
   picture: ImageIcon,
   admins: UserGearIcon,
