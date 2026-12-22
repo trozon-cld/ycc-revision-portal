@@ -13,6 +13,7 @@ import { nextStep, weakestTopics, type TopicResult } from "./results";
 import {
   MOCK_KEEP_ANSWERS,
   MOCK_QUESTIONS,
+  MOCK_SPECIALIST_QUESTIONS,
   MOCK_STARTS_PER_HOUR,
   READINESS_TARGET,
   SAVE_GRACE_SECONDS,
@@ -141,7 +142,14 @@ export async function startMock(userId: string): Promise<StartReply> {
        order by ended_at desc limit 1`,
       [userId, testType.id]
     );
-    const picked = drawMock(questions, MOCK_QUESTIONS, new Set(last[0]?.question_ids ?? []), drawRandom);
+    // The test type's own chapters: those in sections not linked to every test type (e.g. a specialist chapter).
+    const { rows: own } = await client.query<{ id: string }>(
+      `select c.id from chapters c join sections s on s.id = c.section_id join test_type_chapters l on l.chapter_id = c.id
+       where l.test_type_id = $1 and not s.linked_to_all`,
+      [testType.id]
+    );
+    const specialist = { chapterIds: new Set(own.map((row) => row.id)), count: MOCK_SPECIALIST_QUESTIONS };
+    const picked = drawMock(questions, MOCK_QUESTIONS, new Set(last[0]?.question_ids ?? []), drawRandom, specialist);
     const seconds = mockMinutes(picked.length) * 60;
     const { rows } = await client.query<{ id: string }>(
       `insert into mock_attempts (user_id, test_type_id, question_ids, responses, flags, total, duration_seconds, deadline_at)

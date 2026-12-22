@@ -27,9 +27,8 @@ export function chapterShares(sizes: ReadonlyMap<string, number>, count: number,
   return shares;
 }
 
-// `count` questions spread across chapters by size, avoiding `avoid` (the last test's questions) where a
-// chapter has enough others, in an order that mixes chapters and question types.
-export function drawMock(pool: readonly PoolQuestion[], count: number, avoid: ReadonlySet<string>, random: Random): PoolQuestion[] {
+// `count` questions spread across chapters by size, avoiding `avoid` (the last test's questions) where a chapter has enough others.
+function drawByChapter(pool: readonly PoolQuestion[], count: number, avoid: ReadonlySet<string>, random: Random): PoolQuestion[] {
   const byChapter = new Map<string, PoolQuestion[]>();
   for (const item of pool) byChapter.set(item.chapterId, [...(byChapter.get(item.chapterId) ?? []), item]);
   const shares = chapterShares(new Map([...byChapter].map(([id, list]) => [id, list.length])), count, random);
@@ -39,5 +38,21 @@ export function drawMock(pool: readonly PoolQuestion[], count: number, avoid: Re
     const seen = shuffle(list.filter((item) => avoid.has(item.id)), random);
     picked.push(...[...fresh, ...seen].slice(0, shares.get(id) ?? 0));
   }
-  return spreadOrder(picked, random);
+  return picked;
+}
+
+// `specialist.count` questions from the test type's own chapters (all if fewer), the rest from shared chapters by
+// size, in an order that mixes chapters and question types. No own chapters (e.g. Operative): all by size, as before.
+export function drawMock(
+  pool: readonly PoolQuestion[],
+  count: number,
+  avoid: ReadonlySet<string>,
+  random: Random,
+  specialist: { chapterIds: ReadonlySet<string>; count: number }
+): PoolQuestion[] {
+  const own = pool.filter((item) => specialist.chapterIds.has(item.chapterId));
+  const shared = pool.filter((item) => !specialist.chapterIds.has(item.chapterId));
+  const sharedCount = Math.min(shared.length, count - Math.min(specialist.count, own.length));
+  const ownCount = Math.min(own.length, count - sharedCount);
+  return spreadOrder([...drawByChapter(shared, sharedCount, avoid, random), ...drawByChapter(own, ownCount, avoid, random)], random);
 }

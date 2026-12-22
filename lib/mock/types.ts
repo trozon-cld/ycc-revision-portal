@@ -7,6 +7,8 @@ import type { NextStep, TopicResult } from "./results";
 // A full mock test, as in the real test: 50 questions in 45 minutes.
 export const MOCK_QUESTIONS = 50;
 export const MOCK_MINUTES = 45;
+// Questions a specialist test type's mock takes from its own chapters (CITB doesn't publish the split).
+export const MOCK_SPECIALIST_QUESTIONS = 8;
 // Readiness target: 45 of 50 (90%), never described as a pass.
 export const READINESS_TARGET = 0.9;
 // Tests that keep their questions and answers for review; older ones keep totals only.

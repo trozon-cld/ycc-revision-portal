@@ -103,7 +103,7 @@ Use **Node.js 24** (the version is in `.nvmrc`; `nvm use` or `fnm use` picks it 
 - `lib/content/` — Handbook page blocks (types, validation, **bold** markup), book sheet rules and the book loaders
 - `lib/questions/` — question types (`types/`), validation, server-side marking, the safe client shape, shuffling, bank queries and the Practice/Mock question pool (`pool.ts`)
 - `lib/practice/` — Practice: Smart practice picking, runs and reports (server-marked)
-- `lib/mock/` — Mock test: the draw (50 questions spread across chapters), tests in progress, deadline and marking
+- `lib/mock/` — Mock test: the draw (50 questions: 8 from a specialist test type's own chapter, the rest spread across chapters by size), tests in progress, deadline and marking
 - `lib/faq/` — General queries: questions in order and the support contact details (`types.ts` safe in forms)
 - `lib/progress/` — candidates' progress per test type (Handbook pages done, question results), the My progress overview and the readiness score (`readiness.ts`, pure); not activity-log data
 - `lib/storage/` — the only code that talks to the storage provider (upload, delete, signed links; pictures, archive, audio and database backup buckets) and the total stored (`usage.ts`, for the storage cap)
