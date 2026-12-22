@@ -107,8 +107,8 @@ async function archiveMonth(client: PoolClient, actor: SessionPayload, month: st
   const { rows: already } = await client.query(`select 1 from log_archives where log = 'login_records' and month = $1`, [month]);
   if (already[0]) return null;
 
-  const { rows } = await client.query<{ id: string; created_at: Date; event: string; user_id: string | null; email: string; role: string | null; ip_address: string | null }>(
-    `select id, created_at, event, user_id, email, role, ip_address from auth_events
+  const { rows } = await client.query<{ id: string; created_at: Date; event: string; user_id: string | null; email: string; role: string | null; ip_address: string | null; device_id: string | null; device_label: string | null }>(
+    `select id, created_at, event, user_id, email, role, ip_address, device_id, device_label from auth_events
      where created_at >= ${monthStart("$1")} and created_at < ${monthEnd("$1")}
      order by created_at, id`,
     [month]
@@ -122,8 +122,8 @@ async function archiveMonth(client: PoolClient, actor: SessionPayload, month: st
       timeZone: ZONE,
       exportedAt: new Date().toISOString(),
       count: rows.length,
-      columns: ["id", "created_at", "event", "user_id", "email", "role", "ip_address"],
-      rows: rows.map((row) => [row.id, row.created_at.toISOString(), row.event, row.user_id, row.email, row.role, row.ip_address]),
+      columns: ["id", "created_at", "event", "user_id", "email", "role", "ip_address", "device_id", "device_label"],
+      rows: rows.map((row) => [row.id, row.created_at.toISOString(), row.event, row.user_id, row.email, row.role, row.ip_address, row.device_id, row.device_label]),
     })
   );
   const path = fileName(month);

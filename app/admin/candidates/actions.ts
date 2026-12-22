@@ -275,6 +275,42 @@ export async function setCandidateBlocked(
   });
 }
 
+// The unusual sign-ins flag clears; only sign-ins after now count towards it again.
+export async function markSigninsReviewed(
+  _prevState: CandidateActionState,
+  formData: FormData
+): Promise<CandidateActionState> {
+  const session = await requireRole(["admin"]);
+
+  return changeOwnCandidate(session, formData, async (client, id, candidate) => {
+    await client.query(`update users set signins_reviewed_at = now() where id = $1`, [id]);
+    await logActivity(client, session, "candidate.signins_reviewed", { type: "candidate", id, label: candidate.email });
+  });
+}
+
+// Signs the candidate out everywhere; on their next sign-in they see the warning before anything else.
+export async function sendSharingWarning(
+  _prevState: CandidateActionState,
+  formData: FormData
+): Promise<CandidateActionState> {
+  const session = await requireRole(["admin"]);
+
+  return changeOwnCandidate(session, formData, async (client, id, candidate) => {
+    const { rows } = await client.query<{ warning_count: number }>(
+      `update users set warned_at = now(), warning_count = warning_count + 1, session_version = session_version + 1
+       where id = $1 returning warning_count`,
+      [id]
+    );
+    await logActivity(
+      client,
+      session,
+      "candidate.warned",
+      { type: "candidate", id, label: candidate.email },
+      { items: `Warning ${rows[0].warning_count}` }
+    );
+  });
+}
+
 export async function deleteCandidate(
   _prevState: CandidateActionState,
   formData: FormData

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { pool } from "@/lib/db/pool";
 import type { UserRole } from "@/lib/auth/jwt";
-import { setSessionCookie } from "@/lib/auth/cookies";
+import { keepDeviceId, setSessionCookie } from "@/lib/auth/cookies";
+import { deviceLabel } from "@/lib/auth/device";
 import { isJsonRequest } from "@/lib/auth/constants";
 import { SITE_WIDE_MESSAGE, loginPause, pausedMessage, shouldRecordLogin, siteWidePause } from "@/lib/auth/rate-limit";
 import { MAX_LOGIN_BODY_BYTES, readSmallJson } from "@/lib/auth/request";
@@ -93,7 +94,9 @@ export async function POST(request: NextRequest) {
   }
 
   if (await shouldRecordLogin(pool, user.id)) {
-    await logAuthEvent(pool, "login_success", { id: user.id, email: user.email, role: user.role }, ipAddress);
+    // Candidates' sign-ins also note the device, for the unusual sign-ins flag; staff are never checked.
+    const device = user.role === "candidate" ? { id: await keepDeviceId(), label: deviceLabel(request.headers.get("user-agent")) } : null;
+    await logAuthEvent(pool, "login_success", { id: user.id, email: user.email, role: user.role }, ipAddress, device);
   }
 
   await setSessionCookie({

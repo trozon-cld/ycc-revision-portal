@@ -14,3 +14,6 @@ export const SUPPORT_NOTE_MAX_LENGTH = 500;
 export const OFFICE_ADDRESS_MAX_COUNT = 20;
 export const OFFICE_ADDRESS_MAX_LENGTH = 64;
 export const OFFICE_LABEL_MAX_LENGTH = 60;
+// Unusual candidate sign-ins: flagged at this many different addresses and devices within `days`; red once
+// flagged again after `warningsForRed` warnings.
+export const SIGNIN_FLAG = { addresses: 6, devices: 4, days: 7, warningsForRed: 3 };

@@ -18,7 +18,11 @@ import { TestTypeOptions } from "./test-type-options";
 import { loadAdminOptions, loadTestTypeChoices } from "./options";
 import { toRowCandidate } from "./row-candidate";
 import { FlashToast } from "@/components/admin/flash-toast";
-import { CandidateStatusBadge } from "./status-badge";
+import { CandidateStatusBadge, SigninFlagBadge } from "./status-badge";
+import Link from "next/link";
+import { warnNoteClass } from "@/components/admin/styles";
+import { SIGNIN_FLAG } from "@/lib/limits";
+import { SIGNINS_FLAGGED_SQL, SIGNIN_FLAG_SQL, type SigninFlag } from "@/lib/candidates/signins";
 import { candidateProgressPath } from "@/lib/candidates/paths";
 import { LAST_LOGIN_SQL } from "@/lib/candidates/detail";
 import { scoreText } from "@/lib/mock/types";
@@ -44,10 +48,11 @@ interface CandidateRow {
   mock_out_of: number | null;
   last_login_at: Date | null;
   stale_mock: boolean;
+  signin_flag: SigninFlag;
 }
 
 const PAGE_SIZE = 50;
-const STATUSES = ["active", "expired", "blocked"] as const;
+const STATUSES = ["active", "expired", "blocked", "signins"] as const;
 type Status = (typeof STATUSES)[number];
 
 export default async function CandidatesPage({ searchParams }: PageProps<"/admin/candidates">) {
@@ -73,10 +78,16 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
               or ($4::text = 'blocked' and u.is_blocked)
               or ($4::text = 'expired' and not u.is_blocked and u.access_expires_at <= now())
               or ($4::text = 'active' and not u.is_blocked
-                  and (u.access_expires_at is null or u.access_expires_at > now())))`;
+                  and (u.access_expires_at is null or u.access_expires_at > now()))
+              or ($4::text = 'signins' and ${SIGNINS_FLAGGED_SQL}))`;
   const filterValues = [ownerFilter, search ? escapeLike(search) : null, testTypeFilter, status];
-  const [{ rows: counted }, testTypes, admins] = await Promise.all([
+  // Flagged candidates of this Admin (all for the Superadmin), for the note above the list.
+  const [{ rows: counted }, { rows: flagged }, testTypes, admins] = await Promise.all([
     pool.query<{ total: number }>(`select count(*)::int as total from users u where ${where}`, filterValues),
+    pool.query<{ total: number }>(
+      `select count(*)::int as total from users u where u.role = 'candidate' and ($1::uuid is null or u.admin_id = $1::uuid) and ${SIGNINS_FLAGGED_SQL}`,
+      [isSuperadmin ? null : session.sub]
+    ),
     loadTestTypeChoices(),
     isSuperadmin ? loadAdminOptions() : Promise.resolve([]),
   ]);
@@ -89,7 +100,8 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
       `select u.id, u.email, u.full_name, u.test_type_id, c.name as test_type_name, cc.name as current_test_type_name,
               u.admin_id, a.email as admin_email, a.full_name as admin_name, u.access_expires_at, u.is_blocked,
               lm.right_count as mock_right, lm.out_of as mock_out_of, ${LAST_LOGIN_SQL} as last_login_at,
-              exists (select 1 from mock_attempts a where a.user_id = u.id and ${STALE_MOCK_SQL}) as stale_mock
+              exists (select 1 from mock_attempts a where a.user_id = u.id and ${STALE_MOCK_SQL}) as stale_mock,
+              ${SIGNIN_FLAG_SQL} as signin_flag
        from users u
        join test_types c on c.id = u.test_type_id
        join test_types cc on cc.id = u.current_test_type_id
@@ -140,6 +152,15 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
         }
       />
 
+      {flagged[0].total > 0 && status !== "signins" && (
+        <p className={`${warnNoteClass} mb-4`}>
+          {flagged[0].total === 1 ? "1 candidate has" : `${flagged[0].total.toLocaleString("en-GB")} candidates have`} unusual sign-ins
+          (many different places and devices in the last {SIGNIN_FLAG.days} days).{" "}
+          <Link href="/admin/candidates?status=signins" className="font-medium underline underline-offset-2">
+            Show them
+          </Link>
+        </p>
+      )}
       <FilterBar action="/admin/candidates" clearHref="/admin/candidates" isFiltered={isFiltered}>
         <FilterSearch name="q" label="Search by name or email" defaultValue={search} />
         <FilterSelect name="testType" label="Test type" defaultValue={testTypeFilter ?? ""}>
@@ -151,6 +172,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
           <option value="active">Active</option>
           <option value="expired">Expired</option>
           <option value="blocked">Blocked</option>
+          <option value="signins">Unusual sign-ins</option>
         </FilterSelect>
         {isSuperadmin && (
           <FilterSelect name="admin" label="Admin" defaultValue={ownerFilter ?? ""}>
@@ -183,6 +205,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
             adminId: candidate.admin_id,
             isBlocked: candidate.is_blocked,
             accessExpiresAt: expiresAt,
+            signinFlag: candidate.signin_flag,
           });
 
           return (
@@ -203,6 +226,11 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
               )}
               <Cell label="Status">
                 <CandidateStatusBadge isBlocked={candidate.is_blocked} isExpired={isExpired} />
+                {candidate.signin_flag && (
+                  <span className="mt-1 block">
+                    <SigninFlagBadge flag={candidate.signin_flag} />
+                  </span>
+                )}
               </Cell>
               <Cell label="Access until" nowrap>
                 {expiryDate}

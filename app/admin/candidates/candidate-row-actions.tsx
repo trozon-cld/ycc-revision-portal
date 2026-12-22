@@ -7,6 +7,8 @@ import { inputClass } from "@/components/admin/styles";
 import {
   changeCandidateAdmin,
   deleteCandidate,
+  markSigninsReviewed,
+  sendSharingWarning,
   setCandidateBlocked,
   updateCandidateAccess,
   updateCandidateTestType,
@@ -20,6 +22,7 @@ import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/li
 import { AccessLengthField } from "./access-length-field";
 import { TestTypeOptions, type TestTypeChoice } from "./test-type-options";
 import { PasswordInput } from "@/components/password-input";
+import type { SigninFlag } from "@/lib/candidates/signins";
 
 export interface RowCandidate {
   id: string;
@@ -33,6 +36,7 @@ export interface RowCandidate {
   expiryLabel: string;
   // YYYY-MM-DD that access presets add to (the current end date, or today once it has passed).
   accessBase: string;
+  signinFlag: SigninFlag;
 }
 
 export function AdminCandidateActions({
@@ -182,6 +186,57 @@ export function AdminCandidateActions({
         </ActionForm>
       ),
     },
+    ...(candidate.signinFlag
+      ? [
+          {
+            label: "Mark sign-ins as reviewed",
+            title: "Mark sign-ins as reviewed?",
+            variant: "confirm" as const,
+            render: (close: () => void) => (
+              <ActionForm
+                action={markSigninsReviewed}
+                hidden={hidden}
+                submitLabel="Mark as reviewed"
+                pendingLabel="Saving…"
+                successMessage="Sign-ins marked as reviewed."
+                onSuccess={close}
+                onCancel={close}
+              >
+                <p className="text-sm">
+                  The unusual sign-ins flag for <strong className="font-medium [overflow-wrap:anywhere]">{email}</strong> is
+                  cleared. Only sign-ins from now on count if it comes back.
+                </p>
+              </ActionForm>
+            ),
+          },
+        ]
+      : []),
+    ...(candidate.isBlocked
+      ? []
+      : [
+          {
+            label: "Send sharing warning",
+            title: "Send sharing warning?",
+            variant: "confirm" as const,
+            render: (close: () => void) => (
+              <ActionForm
+                action={sendSharingWarning}
+                hidden={hidden}
+                submitLabel="Send warning"
+                pendingLabel="Sending…"
+                successMessage="Warning sent. They have been signed out."
+                onSuccess={close}
+                onCancel={close}
+              >
+                <p className="text-sm">
+                  <strong className="font-medium [overflow-wrap:anywhere]">{email}</strong> is signed out on every device.
+                  When they sign in again, they see a warning that their access is for them only and that sharing their
+                  login can lead to it being blocked. They tap &quot;I understand&quot; to carry on.
+                </p>
+              </ActionForm>
+            ),
+          },
+        ]),
     candidate.isBlocked
       ? {
           label: "Unblock",

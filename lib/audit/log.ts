@@ -53,10 +53,11 @@ export async function logAuthEvent(
   db: Pool | PoolClient,
   event: AuthEvent,
   user: { id: string | null; email: string; role: UserRole | null },
-  ip: string | null
+  ip: string | null,
+  device: { id: string; label: string } | null = null
 ) {
   await db.query(
-    `insert into auth_events (event, user_id, email, role, ip_address) values ($1, $2, $3, $4, $5)`,
-    [event, user.id, user.email.slice(0, 255), user.role, ip]
+    `insert into auth_events (event, user_id, email, role, ip_address, device_id, device_label) values ($1, $2, $3, $4, $5, $6, $7)`,
+    [event, user.id, user.email.slice(0, 255), user.role, ip, device?.id ?? null, device?.label.slice(0, 60) ?? null]
   );
 }

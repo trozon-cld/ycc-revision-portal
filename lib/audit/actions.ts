@@ -14,6 +14,8 @@ export const ACTIVITY_ACTIONS = {
   "candidate.access_changed": "Changed candidate access",
   "candidate.blocked": "Blocked candidate",
   "candidate.unblocked": "Unblocked candidate",
+  "candidate.signins_reviewed": "Marked candidate sign-ins as reviewed",
+  "candidate.warned": "Sent candidate a sharing warning and signed them out",
   "candidate.deleted": "Deleted candidate",
   "candidate.admin_changed": "Moved candidate to another Admin",
   "candidate.test_type_switched": "Candidate switched test type",
