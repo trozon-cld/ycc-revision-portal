@@ -98,6 +98,9 @@ export type MockResults = {
   notInTest: string[];
   // The test's test type is still the candidate's current one (practice links only then).
   sameTestType: boolean;
+  testTypeName: string;
+  // Its test area's booking link (the Well prepared panel's button), if set.
+  bookingUrl: string | null;
 };
 
 // An ended test in the candidate's history.

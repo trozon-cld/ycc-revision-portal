@@ -5,8 +5,9 @@ import { requireRole } from "@/lib/auth/guard";
 import { SESSION_ENDED_LOGIN } from "@/lib/auth/constants";
 import { countOf } from "@/lib/format";
 import { settleOwnMocks } from "@/lib/mock/attempts";
-import { donePercent, MOCK_HISTORY_STEP, scorePercent, scoreText } from "@/lib/mock/types";
-import { loadProgress } from "@/lib/progress/overview";
+import { donePercent, MOCK_HISTORY_STEP, READINESS_TARGET, scorePercent, scoreText } from "@/lib/mock/types";
+import { loadBookingUrl, loadProgress } from "@/lib/progress/overview";
+import { WellPrepared } from "@/components/candidate/well-prepared";
 import { PageBody } from "@/components/candidate/page-body";
 import { BackLink } from "@/components/candidate/back-link";
 import { PAGE_TITLE, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/candidate/buttons";
@@ -23,6 +24,10 @@ export default async function ProgressPage() {
   const progress = await loadProgress(session.sub);
   if (!progress) redirect(SESSION_ENDED_LOGIN);
   const { handbook, practice, mock, readiness } = progress;
+  // Their newest mock test in this test type reached the target: the Well prepared card and booking link.
+  const latest = mock.items[0];
+  const wellPrepared = latest && latest.outOf > 0 && latest.rightCount / latest.outOf >= READINESS_TARGET;
+  const bookingUrl = wellPrepared ? await loadBookingUrl(session.sub) : null;
   const weak = practice.chapters.filter((chapter) => chapter.area === "weak");
 
   return (
@@ -33,6 +38,14 @@ export default async function ProgressPage() {
         <p className="mt-2 text-base text-ink [overflow-wrap:anywhere]">Your Handbook, Practice and mock tests for {progress.testTypeName}.</p>
 
         <div className="mt-5 flex flex-col gap-4 lg:mt-6">
+          {wellPrepared && (
+            <WellPrepared
+              id="well-prepared-heading"
+              title="You’re well prepared"
+              text={`Your latest mock test score was ${scorePercent(latest.rightCount, latest.outOf)}%.`}
+              bookingUrl={bookingUrl}
+            />
+          )}
           <Accordion
             id="readiness"
             title="Readiness"

@@ -14,6 +14,8 @@ create table test_areas (
   handbook_no smallint not null default 1 check (handbook_no > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  -- Where candidates book the real test (https only); empty = no Book your test button.
+  booking_url varchar(500) constraint test_areas_booking_url_check check (booking_url is null or booking_url ~ '^https://[^\s]+$'),
   constraint test_areas_position_key unique (position) deferrable initially deferred
 );
 
@@ -869,4 +871,5 @@ insert into schema_migrations (name) values
   ('0043_schema_migrations'),
   ('0044_database_backups'),
   ('0045_test_area_handbooks'),
-  ('0046_signin_monitoring');
+  ('0046_signin_monitoring'),
+  ('0047_test_area_booking_links');

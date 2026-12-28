@@ -22,6 +22,7 @@ export const ACTIVITY_ACTIONS = {
   "test_area.created": "Created test area",
   "test_area.renamed": "Renamed test area",
   "test_area.reordered": "Reordered test area",
+  "test_area.booking_link_changed": "Changed test area booking link",
   "test_area.deleted": "Deleted test area",
   "test_type.created": "Created test type",
   "test_type.renamed": "Renamed test type",

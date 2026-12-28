@@ -220,11 +220,14 @@ export async function loadMockResults(userId: string, attemptId: string): Promis
     test_type_id: string;
     question_ids: string[] | null;
     marks: string | null;
+    test_type_name: string;
+    booking_url: string | null;
   }>(
     `select a.ended_how, a.right_count, a.out_of, a.answered, a.total, a.seconds_taken, a.chapter_summary,
             a.test_type_id = u.current_test_type_id as same_test_type, a.question_ids is not null as kept,
-            a.test_type_id, a.question_ids, a.marks
+            a.test_type_id, a.question_ids, a.marks, t.name as test_type_name, ta.booking_url
      from mock_attempts a join users u on u.id = a.user_id
+     join test_types t on t.id = a.test_type_id join test_areas ta on ta.id = t.test_area_id
      where a.id = $1 and a.user_id = $2 and a.ended_at is not null`,
     [attemptId, userId]
   );
@@ -265,6 +268,8 @@ export async function loadMockResults(userId: string, attemptId: string): Promis
     sections: chapterSections(topics, inTest, row, questionChapters),
     notInTest: chapters.filter((chapter) => !summary[chapter.id] && chapter.number !== null && chapter.status === "published").map(chapterLabel),
     sameTestType: row.same_test_type,
+    testTypeName: row.test_type_name,
+    bookingUrl: row.booking_url,
     practiceCount: row.same_test_type ? (await missedInPractice(pool, row.test_type_id, missedIds(row))).length : 0,
   };
 }

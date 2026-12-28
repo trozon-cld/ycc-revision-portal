@@ -41,6 +41,8 @@ import { TagIcon } from "@phosphor-icons/react/dist/ssr/Tag";
 import { TimerIcon } from "@phosphor-icons/react/dist/ssr/Timer";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
 import { UserCircleIcon } from "@phosphor-icons/react/dist/ssr/UserCircle";
+import { SealCheckIcon } from "@phosphor-icons/react/dist/ssr/SealCheck";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { UserGearIcon } from "@phosphor-icons/react/dist/ssr/UserGear";
 import { UsersIcon } from "@phosphor-icons/react/dist/ssr/Users";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
@@ -62,6 +64,8 @@ const ICONS = {
   pause: PauseIcon,
   "listen-back": ArrowCounterClockwiseIcon,
   flag: FlagIcon,
+  "well-prepared": SealCheckIcon,
+  "opens-elsewhere": ArrowSquareOutIcon,
   leave: DoorOpenIcon,
   // Marks and movement
   tick: CheckIcon,

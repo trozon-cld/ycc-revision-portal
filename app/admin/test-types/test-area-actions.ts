@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/guard";
 import { getErrorCode, withTransaction } from "@/lib/db/transaction";
 import { logActivity } from "@/lib/audit/log";
 import { TEST_TYPE_NAME_MAX_LENGTH } from "@/lib/limits";
+import { bookingUrlProblem } from "@/lib/booking";
 import { cleanLine } from "@/lib/text";
 import { countOf } from "@/lib/format";
 import type { FormState } from "@/lib/forms";
@@ -101,6 +102,44 @@ export async function renameTestArea(_prevState: TestAreaActionState, formData: 
     const code = getErrorCode(error);
     if (code === "23505") return { error: DUPLICATE_NAME };
     if (code === "22P02") return { error: NOT_FOUND };
+    throw error;
+  }
+
+  revalidateTestAreaPages();
+  return result;
+}
+
+// Where this test area's candidates book their test; empty removes it (no Book your test button).
+export async function setTestAreaBookingLink(_prevState: TestAreaActionState, formData: FormData): Promise<TestAreaActionState> {
+  const session = await requireRole(["superadmin"]);
+
+  const testAreaId = String(formData.get("testAreaId") ?? "");
+  const url = String(formData.get("bookingUrl") ?? "").trim() || null;
+  const invalid = bookingUrlProblem(url);
+  if (invalid) return { error: invalid };
+
+  let result: TestAreaActionState;
+  try {
+    result = await withTransaction<TestAreaActionState>(async (client) => {
+      const { rows } = await client.query<{ name: string; booking_url: string | null }>(
+        `select name, booking_url from test_areas where id = $1 for update`,
+        [testAreaId]
+      );
+      if (!rows[0]) return { error: NOT_FOUND };
+      if (rows[0].booking_url === url) return { success: true };
+
+      await client.query(`update test_areas set booking_url = $2, updated_at = now() where id = $1`, [testAreaId, url]);
+      await logActivity(
+        client,
+        session,
+        "test_area.booking_link_changed",
+        { type: "test_area", id: testAreaId, label: rows[0].name },
+        { from: rows[0].booking_url ?? "None", to: url ?? "None" }
+      );
+      return { success: true };
+    });
+  } catch (error) {
+    if (getErrorCode(error) === "22P02") return { error: NOT_FOUND };
     throw error;
   }
 

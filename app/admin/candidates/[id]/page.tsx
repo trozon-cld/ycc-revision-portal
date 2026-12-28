@@ -171,7 +171,7 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
             </p>
           )}
           <p className="text-sm text-ink">
-            {signins.addresses} different {signins.addresses === 1 ? "place" : "places"} (internet addresses) and{" "}
+            {signins.addresses === 1 ? "1 place (internet address)" : `${signins.addresses} different places (internet addresses)`} and{" "}
             {countOf(signins.devices, "device")} in the last {SIGNIN_FLAG.days} days
             {signins.reviewedAt || signins.warnedAt ? ", since the last review or warning" : ""}. Flagged at{" "}
             {SIGNIN_FLAG.addresses} places and {SIGNIN_FLAG.devices} devices.
