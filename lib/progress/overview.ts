@@ -118,3 +118,13 @@ async function testTypeById(id: string): Promise<{ id: string; name: string } | 
   const { rows } = await pool.query<{ id: string; name: string }>(`select id, name from test_types where id = $1`, [id]);
   return rows[0] ?? null;
 }
+
+// The booking link of the test area of the candidate's current test type, if set.
+export async function loadBookingUrl(userId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ booking_url: string | null }>(
+    `select ta.booking_url from users u join test_types t on t.id = u.current_test_type_id join test_areas ta on ta.id = t.test_area_id
+     where u.id = $1 and u.role = 'candidate'`,
+    [userId]
+  );
+  return rows[0]?.booking_url ?? null;
+}

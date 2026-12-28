@@ -14,6 +14,8 @@ create table test_areas (
   handbook_no smallint not null default 1 check (handbook_no > 0),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  -- Where candidates book the real test (https only); empty = no Book your test button.
+  booking_url varchar(500) constraint test_areas_booking_url_check check (booking_url is null or booking_url ~ '^https://[^\s]+$'),
   constraint test_areas_position_key unique (position) deferrable initially deferred
 );
 
@@ -57,12 +59,21 @@ create table users (
   preferred_language varchar(10) not null default 'en' check (preferred_language ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$'),
   -- Admins only: may use admin pages from any network while the office network check is on.
   office_exempt boolean not null default false,
+  -- Candidates only. Sign-ins before the later of these two no longer count towards the flag.
+  signins_reviewed_at timestamptz,
+  warned_at timestamptz,
+  -- The candidate tapped "I understand" on the warning (a warning is waiting while this is older than warned_at).
+  warning_acknowledged_at timestamptz,
+  warning_count smallint not null default 0 constraint users_warning_count_check check (warning_count >= 0),
   constraint users_candidate_fields_check check (
     (role = 'candidate' and test_type_id is not null and admin_id is not null)
     or (role <> 'candidate' and admin_id is null)
   ),
   constraint users_current_test_type_check check ((role = 'candidate') = (current_test_type_id is not null)),
-  constraint users_office_exempt_check check (not office_exempt or role = 'admin')
+  constraint users_office_exempt_check check (not office_exempt or role = 'admin'),
+  constraint users_signin_review_check check (
+    role = 'candidate' or (signins_reviewed_at is null and warned_at is null and warning_acknowledged_at is null and warning_count = 0)
+  )
 );
 
 create index users_admin_id_idx on users (admin_id);
@@ -131,7 +142,10 @@ create table auth_events (
   user_id uuid,
   email varchar not null,
   role role_type,
-  ip_address varchar
+  ip_address varchar,
+  -- Successful candidate sign-ins: a random id the browser keeps (one per browser), and its name, e.g. "Chrome on Android".
+  device_id uuid,
+  device_label varchar(60)
 );
 
 create index auth_events_created_at_idx on auth_events (created_at desc);
@@ -856,4 +870,6 @@ insert into schema_migrations (name) values
   ('0042_office_network'),
   ('0043_schema_migrations'),
   ('0044_database_backups'),
-  ('0045_test_area_handbooks');
+  ('0045_test_area_handbooks'),
+  ('0046_signin_monitoring'),
+  ('0047_test_area_booking_links');

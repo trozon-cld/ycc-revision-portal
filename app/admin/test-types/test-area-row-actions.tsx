@@ -5,8 +5,8 @@ import { Field } from "@/components/admin/field";
 import { PanelButton, RowActions, type RowAction } from "@/components/admin/row-actions";
 import { panelFooterClass, buttonClass, inputClass, labelClass, warnNoteClass } from "@/components/admin/styles";
 import { countOf } from "@/lib/format";
-import { TEST_TYPE_NAME_MAX_LENGTH } from "@/lib/limits";
-import { createTestArea, deleteTestArea, moveTestArea, renameTestArea } from "./test-area-actions";
+import { BOOKING_URL_MAX_LENGTH, TEST_TYPE_NAME_MAX_LENGTH } from "@/lib/limits";
+import { createTestArea, deleteTestArea, moveTestArea, renameTestArea, setTestAreaBookingLink } from "./test-area-actions";
 
 const radioClass = "mt-0.5 size-4 shrink-0 accent-primary";
 
@@ -76,6 +76,7 @@ function HandbookChoice({ handbooks }: { handbooks: HandbookOption[] }) {
 export function TestAreaRowActions({
   id,
   name,
+  bookingUrl,
   testTypeCount,
   sectionsLeft,
   isFirst,
@@ -83,6 +84,7 @@ export function TestAreaRowActions({
 }: {
   id: string;
   name: string;
+  bookingUrl: string | null;
   testTypeCount: number;
   // Sections still in its own Handbook (0 when the Handbook is shared).
   sectionsLeft: number;
@@ -113,6 +115,39 @@ export function TestAreaRowActions({
               required
               maxLength={TEST_TYPE_NAME_MAX_LENGTH}
               defaultValue={name}
+              className={inputClass}
+            />
+          </Field>
+        </ActionForm>
+      ),
+    },
+    {
+      label: "Booking link",
+      title: "Booking link",
+      description: name,
+      render: (close) => (
+        <ActionForm
+          action={setTestAreaBookingLink}
+          hidden={hidden}
+          submitLabel="Save link"
+          successMessage="Booking link saved."
+          onSuccess={close}
+          onCancel={close}
+        >
+          <Field
+            id={`booking-link-${id}`}
+            label="Where candidates book their test"
+            hint="Shown as a Book your test button when a candidate in this test area scores 90% or more in a mock test. It opens in a new tab. Leave empty for no button."
+          >
+            <input
+              id={`booking-link-${id}`}
+              name="bookingUrl"
+              type="url"
+              maxLength={BOOKING_URL_MAX_LENGTH}
+              pattern="https://.+"
+              placeholder="https://"
+              defaultValue={bookingUrl ?? ""}
+              autoComplete="off"
               className={inputClass}
             />
           </Field>

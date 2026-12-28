@@ -8,6 +8,7 @@ import { ChapterSummary } from "./chapter-summary";
 import { practiseMockMisses } from "@/app/dashboard/practice/actions";
 import { RetryForm } from "@/app/dashboard/practice/[sessionId]/retry-button";
 import { ScoreHeadline } from "@/components/candidate/score-headline";
+import { WellPrepared } from "@/components/candidate/well-prepared";
 
 const ENDINGS: Record<MockEnd, { title: string; text: string }> = {
   submitted: { title: "Test submitted", text: "Your mock test has been submitted." },
@@ -32,6 +33,17 @@ export function MockResultsView({ attemptId, results, practiceUnavailable }: { a
       <div className="max-w-3xl">
         <ArrivalHeading className={`${PAGE_TITLE}`}>{ending.title}</ArrivalHeading>
         <p className="mt-3 text-base leading-relaxed text-ink">{ending.text}</p>
+
+        {ready && (
+          <div className="mt-5 lg:mt-6">
+            <WellPrepared
+              id="well-prepared-heading"
+              title="Congratulations, you’re well prepared!"
+              text={`You scored ${results.rightCount} of ${results.outOf} (${scorePercent(results.rightCount, results.outOf)}%) in this ${results.testTypeName} mock test.`}
+              bookingUrl={results.bookingUrl}
+            />
+          </div>
+        )}
 
         <section aria-labelledby="score-heading" className={`mt-5 lg:mt-6 ${CARD} p-4 lg:p-5`}>
           <ScoreHeadline right={results.rightCount} outOf={results.outOf} percent={scorePercent(results.rightCount, results.outOf)} fill={share} />

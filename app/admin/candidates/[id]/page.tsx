@@ -20,7 +20,10 @@ import { Breadcrumbs } from "@/components/admin/breadcrumbs";
 import { Pagination, pageFromParam } from "@/components/admin/pagination";
 import { buttonClass, cardClass } from "@/components/admin/styles";
 import { Cell, Row, Table } from "@/components/admin/table";
-import { CandidateStatusBadge } from "../status-badge";
+import { CandidateStatusBadge, SigninFlagBadge } from "../status-badge";
+import { loadSigninSummary } from "@/lib/candidates/signins";
+import { SIGNIN_FLAG } from "@/lib/limits";
+import { warnNoteClass } from "@/components/admin/styles";
 import { AdminCandidateActions, SuperadminCandidateActions } from "../candidate-row-actions";
 import { loadAdminOptions, loadTestTypeChoices } from "../options";
 import { toRowCandidate } from "../row-candidate";
@@ -94,13 +97,14 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
   // Loaded together; the history page is loaded again only if the asked page is past the end.
   const askedPage = pageFromParam(firstParam(query.page), Number.MAX_SAFE_INTEGER, HISTORY_PAGE_SIZE);
   const isSuperadmin = session.role === "superadmin";
-  const [progress, askedHistory, admins, testTypes] = await Promise.all([
+  const [progress, askedHistory, admins, testTypes, signins] = await Promise.all([
     loadProgress(candidate.id, testType.id),
     historyPage(askedPage),
     isSuperadmin ? loadAdminOptions() : Promise.resolve([]),
     isSuperadmin ? Promise.resolve([]) : loadTestTypeChoices(),
+    loadSigninSummary(candidate.id),
   ]);
-  if (!progress) notFound();
+  if (!progress || !signins) notFound();
   const { handbook, practice, mock, readiness } = progress;
   const page = pageFromParam(firstParam(query.page), mock.count, HISTORY_PAGE_SIZE);
   const history = page === askedPage ? askedHistory : await historyPage(page);
@@ -120,6 +124,7 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
     adminId: candidate.admin.id,
     isBlocked: candidate.isBlocked,
     accessExpiresAt: candidate.accessExpiresAt,
+    signinFlag: signins.flag,
   });
 
   return (
@@ -140,7 +145,13 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
       <div className="space-y-8">
         <Summary
           items={[
-            ["Status", <CandidateStatusBadge key="status" isBlocked={candidate.isBlocked} isExpired={isExpired} />],
+            [
+              "Status",
+              <span key="status" className="flex flex-wrap gap-1">
+                <CandidateStatusBadge isBlocked={candidate.isBlocked} isExpired={isExpired} />
+                <SigninFlagBadge flag={signins.flag} />
+              </span>,
+            ],
             ["Access until", candidate.accessExpiresAt ? formatUkDate(candidate.accessExpiresAt) : "No expiry"],
             ["Last login", candidate.lastLoginAt ? formatUkDateTime(candidate.lastLoginAt) : "No logins recorded"],
             ["Assigned test type", candidate.assigned.name],
@@ -149,6 +160,57 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
             ...(session.role === "superadmin" ? [["Admin", <PersonLabel key="admin" name={candidate.admin.name} email={candidate.admin.email} />] as [string, ReactNode]] : []),
           ]}
         />
+
+        <Section id="signins-heading" title="Sign-ins">
+          {signins.flag && (
+            <p className={warnNoteClass}>
+              Signed in from many different places and devices.{" "}
+              {isSuperadmin
+                ? "Their Admin can send a sharing warning, block them, or mark the sign-ins as reviewed."
+                : "If you think the login is being shared, send a sharing warning (or block them) from Actions; if it looks fine, mark the sign-ins as reviewed."}
+            </p>
+          )}
+          <p className="text-sm text-ink">
+            {signins.addresses === 1 ? "1 place (internet address)" : `${signins.addresses} different places (internet addresses)`} and{" "}
+            {countOf(signins.devices, "device")} in the last {SIGNIN_FLAG.days} days
+            {signins.reviewedAt || signins.warnedAt ? ", since the last review or warning" : ""}. Flagged at{" "}
+            {SIGNIN_FLAG.addresses} places and {SIGNIN_FLAG.devices} devices.
+          </p>
+          {(signins.warningCount > 0 || signins.reviewedAt) && (
+            <p className="text-sm text-ink">
+              {signins.warningCount > 0 && signins.warnedAt && (
+                <>
+                  {signins.warningCount === 1 ? "1 warning sent" : `${signins.warningCount} warnings sent`}, the last on{" "}
+                  {formatUkDateTime(signins.warnedAt)}:{" "}
+                  {signins.acknowledgedAt && signins.acknowledgedAt >= signins.warnedAt
+                    ? `they tapped "I understand" on ${formatUkDateTime(signins.acknowledgedAt)}.`
+                    : "not seen yet (they see it when they next sign in)."}{" "}
+                </>
+              )}
+              {signins.reviewedAt && <>Last reviewed on {formatUkDateTime(signins.reviewedAt)}.</>}
+            </p>
+          )}
+          {signins.devicesUsed.length > 0 ? (
+            <Table columns={["Device", "Sign-ins", "Places", "Last sign-in"]} isEmpty={false} emptyMessage="">
+              {signins.devicesUsed.map((device, index) => (
+                <Row key={index}>
+                  <Cell kind="primary">{device.label ?? "Not recorded"}</Cell>
+                  <Cell label="Sign-ins" nowrap>
+                    {device.signins}
+                  </Cell>
+                  <Cell label="Places" nowrap>
+                    {device.places}
+                  </Cell>
+                  <Cell label="Last sign-in" nowrap>
+                    {formatUkDateTime(device.lastAt)}
+                  </Cell>
+                </Row>
+              ))}
+            </Table>
+          ) : (
+            <p className="text-sm text-slate-600">No sign-ins in the last {SIGNIN_FLAG.days} days.</p>
+          )}
+        </Section>
 
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">

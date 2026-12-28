@@ -9,6 +9,7 @@ import { ipFromHeaders } from "@/lib/audit/log";
 import type { SessionPayload, UserRole } from "./jwt";
 
 export const ACCESS_EXPIRED_PATH = "/access-expired";
+export const SHARING_WARNING_PATH = "/account-warning";
 
 type Account = {
   role: UserRole;
@@ -17,12 +18,15 @@ type Account = {
   access_expires_at: Date | null;
   session_version: number;
   office_exempt: boolean;
+  warned_at: Date | null;
+  warning_acknowledged_at: Date | null;
 };
 
 // One read per request, however many checks run while rendering it.
 const loadAccount = cache(async (userId: string): Promise<Account | null> => {
   const { rows } = await pool.query<Account>(
-    `select role, email, is_blocked, access_expires_at, session_version, office_exempt from users where id = $1`,
+    `select role, email, is_blocked, access_expires_at, session_version, office_exempt, warned_at, warning_acknowledged_at
+     from users where id = $1`,
     [userId]
   );
   return rows[0] ?? null;
@@ -33,6 +37,12 @@ export function hasAccess(account: Pick<Account, "role" | "is_blocked" | "access
   if (account.role !== "candidate") return true;
   if (account.is_blocked) return false;
   return !account.access_expires_at || account.access_expires_at.getTime() > Date.now();
+}
+
+// A candidate whose Admin sent a sharing warning they haven't yet said they understand.
+export function hasWaitingWarning(account: Pick<Account, "role" | "warned_at" | "warning_acknowledged_at">): boolean {
+  if (account.role !== "candidate" || !account.warned_at) return false;
+  return !account.warning_acknowledged_at || account.warning_acknowledged_at < account.warned_at;
 }
 
 type LiveSession = { session: SessionPayload; account: Account };
@@ -71,6 +81,7 @@ export async function requireRole(allowedRoles: readonly UserRole[]): Promise<Se
   if (!live) redirect(SESSION_ENDED_LOGIN);
   if (!allowedRoles.includes(live.account.role)) redirect("/login");
   if (!hasAccess(live.account)) redirect(ACCESS_EXPIRED_PATH);
+  if (hasWaitingWarning(live.account)) redirect(SHARING_WARNING_PATH);
   if (await isOffNetwork(live.account)) redirect(OFFICE_ONLY_PATH);
   return live.session;
 }

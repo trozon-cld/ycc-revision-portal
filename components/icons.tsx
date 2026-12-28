@@ -5,6 +5,7 @@ import { ArchiveIcon } from "@phosphor-icons/react/dist/ssr/Archive";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowCounterClockwise";
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/ssr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/ssr/ArrowUp";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowsClockwise";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/ssr/BookOpen";
 import { BuildingsIcon } from "@phosphor-icons/react/dist/ssr/Buildings";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
@@ -40,6 +41,8 @@ import { TagIcon } from "@phosphor-icons/react/dist/ssr/Tag";
 import { TimerIcon } from "@phosphor-icons/react/dist/ssr/Timer";
 import { TrashIcon } from "@phosphor-icons/react/dist/ssr/Trash";
 import { UserCircleIcon } from "@phosphor-icons/react/dist/ssr/UserCircle";
+import { SealCheckIcon } from "@phosphor-icons/react/dist/ssr/SealCheck";
+import { ArrowSquareOutIcon } from "@phosphor-icons/react/dist/ssr/ArrowSquareOut";
 import { UserGearIcon } from "@phosphor-icons/react/dist/ssr/UserGear";
 import { UsersIcon } from "@phosphor-icons/react/dist/ssr/Users";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
@@ -61,6 +64,8 @@ const ICONS = {
   pause: PauseIcon,
   "listen-back": ArrowCounterClockwiseIcon,
   flag: FlagIcon,
+  "well-prepared": SealCheckIcon,
+  "opens-elsewhere": ArrowSquareOutIcon,
   leave: DoorOpenIcon,
   // Marks and movement
   tick: CheckIcon,
@@ -78,6 +83,7 @@ const ICONS = {
   drag: DotsSixVerticalIcon,
   add: PlusIcon,
   duplicate: CopyIcon,
+  "new-password": ArrowsClockwiseIcon,
   delete: TrashIcon,
   picture: ImageIcon,
   admins: UserGearIcon,

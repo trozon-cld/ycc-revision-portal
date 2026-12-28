@@ -24,6 +24,7 @@ interface TestAreaRow {
   id: string;
   name: string;
   handbook_no: number;
+  booking_url: string | null;
 }
 
 interface TestTypeRow {
@@ -66,7 +67,7 @@ export default async function TestTypesPage() {
   await requireRole(["superadmin"]);
 
   const [{ rows: testAreas }, { rows: testTypes }, { rows: outlineRows }, { rows: links }, { rows: coverRows }, lock, handbooks] = await Promise.all([
-    pool.query<TestAreaRow>(`select id, name, handbook_no from test_areas order by position`),
+    pool.query<TestAreaRow>(`select id, name, handbook_no, booking_url from test_areas order by position`),
     // A candidate counts once, whether the test type is their assigned one, their current one, or both.
     pool.query<TestTypeRow>(
       `select c.id, c.test_area_id, c.name, c.listen_mode,
@@ -172,11 +173,13 @@ export default async function TestTypesPage() {
                   <p className="text-sm text-slate-600">
                     {countOf(testAreaTestTypes.length, "test type", "test types")}
                     {handbooks.length > 1 && (alone ? " · Has its own Handbook" : ` · Uses the ${handbook?.name} Handbook`)}
+                    {testArea.booking_url ? " · Booking link set" : " · No booking link"}
                   </p>
                 </div>
                 <TestAreaRowActions
                   id={testArea.id}
                   name={testArea.name}
+                  bookingUrl={testArea.booking_url}
                   testTypeCount={testAreaTestTypes.length}
                   sectionsLeft={alone && handbook?.own ? outline.length : 0}
                   isFirst={testAreaIndex === 0}
