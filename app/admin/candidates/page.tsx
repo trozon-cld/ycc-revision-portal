@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/guard";
 import { pool } from "@/lib/db/pool";
-import { accessEnded, customDateBounds, formatUkDate } from "@/lib/candidates/access";
+import { accessEndLabel, accessEnded, customDateBounds, formatUkDate } from "@/lib/candidates/access";
 import { uuidOrNull } from "@/lib/ids";
 import { firstParam } from "@/lib/params";
 import { escapeLike } from "@/lib/db/like";
@@ -194,7 +194,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
         {candidates.map((candidate) => {
           const expiresAt = candidate.access_expires_at;
           const isExpired = accessEnded(expiresAt);
-          const expiryDate = expiresAt ? formatUkDate(expiresAt) : "No expiry";
+          const expiryDate = accessEndLabel(expiresAt);
           const rowCandidate = toRowCandidate({
             id: candidate.id,
             email: candidate.email,

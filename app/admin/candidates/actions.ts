@@ -9,7 +9,7 @@ import type { SessionPayload } from "@/lib/auth/jwt";
 import { getErrorCode, withTransaction } from "@/lib/db/transaction";
 import { logActivity } from "@/lib/audit/log";
 import { NO_NAME, normaliseName, validateName } from "@/lib/users/name";
-import { accessBaseDate, accessEndSql, formatUkDate, resolveAccessEndDate } from "@/lib/candidates/access";
+import { accessBaseDate, accessEndLabel, accessEndSql, resolveAccessEndDate } from "@/lib/candidates/access";
 import { isUuid } from "@/lib/ids";
 import { settleMocks } from "@/lib/mock/attempts";
 import { BCRYPT_COST, DUPLICATE_EMAIL, EMAIL_PATTERN, EMAIL_TOO_LONG, isPasswordTooLong, MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_TOO_LONG } from "@/lib/users/credentials";
@@ -70,7 +70,7 @@ export async function createCandidate(
 
   try {
     await withTransaction(async (client) => {
-      const { rows } = await client.query<{ id: string; access_expires_at: string }>(
+      const { rows } = await client.query<{ id: string; access_expires_at: string | null }>(
         `insert into users
            (email, password_hash, role, test_type_id, current_test_type_id, admin_id,
             access_start_at, access_expires_at, is_blocked, full_name)
@@ -87,7 +87,7 @@ export async function createCandidate(
         {
           name,
           testType: await testTypeName(client, testTypeId),
-          accessUntil: formatUkDate(rows[0].access_expires_at),
+          accessUntil: accessEndLabel(rows[0].access_expires_at),
         }
       );
     });
@@ -237,7 +237,7 @@ export async function updateCandidateAccess(
     const access = resolveAccessEndDate(formData, accessBaseDate(candidate.access_expires_at));
     if ("error" in access) return access.error;
     // The same end date again changes nothing, so nothing is written or logged.
-    const { rows } = await client.query<{ access_expires_at: string }>(
+    const { rows } = await client.query<{ access_expires_at: string | null }>(
       `update users set access_expires_at = ${accessEndSql("$2")}
        where id = $1 and access_expires_at is distinct from ${accessEndSql("$2")}
        returning access_expires_at`,
@@ -250,8 +250,8 @@ export async function updateCandidateAccess(
       "candidate.access_changed",
       { type: "candidate", id, label: candidate.email },
       {
-        from: candidate.access_expires_at ? formatUkDate(candidate.access_expires_at) : "No expiry",
-        to: formatUkDate(rows[0].access_expires_at),
+        from: accessEndLabel(candidate.access_expires_at),
+        to: accessEndLabel(rows[0].access_expires_at),
       }
     );
   });
