@@ -1,32 +1,41 @@
 "use client";
 
 import { useState } from "react";
-import { ACCESS_PRESET_DAYS, DEFAULT_ACCESS_DAYS, LIFETIME, MAX_ACCESS_YEARS, addDays, dateOnly, formatUkDate } from "@/lib/candidates/access";
+import {
+  ACCESS_PRESETS,
+  DEFAULT_ACCESS_PRESET,
+  KEEP_ACCESS,
+  MAX_ACCESS_YEARS,
+  SHOW_ACCESS_END_FIELD,
+  addDays,
+  dateOnly,
+  formatUkDate,
+  presetEnd,
+} from "@/lib/candidates/access";
 import { Field } from "@/components/admin/field";
 import { inputClass } from "@/components/admin/styles";
 
-// min/max come from the server so the client clock can't disagree with validation.
-// `base`: when changing access, presets add to this day (the current end date); new candidates start from today.
+// min/max come from the server so the client clock can't disagree with validation. Lengths count from today.
+// `change`: Change access length, which can keep the current end date and greys out lengths ending earlier than it.
 export function AccessLengthField({
   idPrefix,
   label,
   minDate,
   maxDate,
-  base,
+  change,
 }: {
   idPrefix: string;
   label: string;
   minDate: string;
   maxDate: string;
-  base?: string;
+  change?: { currentEnd: string | null; currentLabel: string; showEnd: boolean };
 }) {
-  const extending = base !== undefined && base >= minDate;
-  const presets = ACCESS_PRESET_DAYS.map((days) => {
-    const end = addDays(base ?? addDays(minDate, -1), days);
-    return { days, end, allowed: end <= maxDate };
+  const today = addDays(minDate, -1);
+  const presets = ACCESS_PRESETS.map((preset) => {
+    const end = presetEnd(preset, today);
+    return { ...preset, end, shorter: Boolean(change?.currentEnd && end < change.currentEnd) };
   });
-  const firstAllowed = presets.find((preset) => preset.allowed && preset.days === DEFAULT_ACCESS_DAYS) ?? presets.find((preset) => preset.allowed);
-  const [length, setLength] = useState(firstAllowed ? String(firstAllowed.days) : "custom");
+  const [length, setLength] = useState<string>(change ? KEEP_ACCESS : DEFAULT_ACCESS_PRESET);
 
   return (
     <>
@@ -38,21 +47,15 @@ export function AccessLengthField({
           onChange={(event) => setLength(event.target.value)}
           className={inputClass}
         >
-          {presets.map(({ days, end, allowed }) => (
-            <option key={days} value={days} disabled={!allowed}>
-              {base === undefined
-                ? `${days} days from today`
-                : `${extending ? `Add ${days} days` : `${days} days from today`} (until ${formatUkDate(dateOnly(end))})${allowed ? "" : `: more than ${MAX_ACCESS_YEARS} years away`}`}
+          {change && <option value={KEEP_ACCESS}>Keep the current end date ({change.currentLabel})</option>}
+          {presets.map(({ value, label: name, end, shorter }) => (
+            <option key={value} value={value} disabled={shorter}>
+              {`${name} from today (until ${formatUkDate(dateOnly(end))})${shorter ? " (shorter than now)" : ""}`}
             </option>
           ))}
           <option value="custom">Choose a date</option>
-          <option value={LIFETIME}>Lifetime (no end date)</option>
         </select>
       </Field>
-
-      {length === LIFETIME && (
-        <p className="text-sm text-slate-600">Access never ends (you can still block the candidate or change this later).</p>
-      )}
 
       {length === "custom" && (
         <Field
@@ -71,6 +74,31 @@ export function AccessLengthField({
           />
         </Field>
       )}
+
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-ink">Show the end date to the candidate?</legend>
+        <p className="text-sm text-slate-600">
+          When it isn&apos;t shown, the candidate sees no end date and no warnings before access ends.
+        </p>
+        {(
+          [
+            ["no", "Do not show"],
+            ["yes", "Show"],
+          ] as const
+        ).map(([value, text]) => (
+          <label key={value} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-ink">
+            <input
+              type="radio"
+              name={SHOW_ACCESS_END_FIELD}
+              value={value}
+              defaultChecked={(change?.showEnd ?? false) === (value === "yes")}
+              required
+              className="h-4 w-4"
+            />
+            {text}
+          </label>
+        ))}
+      </fieldset>
     </>
   );
 }

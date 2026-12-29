@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
 import { testTypeListen, languageName, listeningLanguageIn } from "@/lib/voice/language-store";
-import { accessEndLabel, accessEnded, customDateBounds, formatUkDateTime } from "@/lib/candidates/access";
+import { accessEndLabel, accessEnded, customDateBounds, expiresSoon, formatUkDateTime } from "@/lib/candidates/access";
 import { loadCandidateDetail } from "@/lib/candidates/detail";
 import { candidateProgressPath } from "@/lib/candidates/paths";
 import { countOf, formatDuration } from "@/lib/format";
@@ -124,6 +124,7 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
     adminId: candidate.admin.id,
     isBlocked: candidate.isBlocked,
     accessExpiresAt: candidate.accessExpiresAt,
+    showAccessEnd: candidate.showAccessEnd,
     signinFlag: signins.flag,
   });
 
@@ -150,9 +151,20 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
               <span key="status" className="flex flex-wrap gap-1">
                 <CandidateStatusBadge isBlocked={candidate.isBlocked} isExpired={isExpired} />
                 <SigninFlagBadge flag={signins.flag} />
+                {!candidate.isBlocked && expiresSoon(candidate.accessExpiresAt) && <Badge tone="warning">Expires soon</Badge>}
               </span>,
             ],
-            ["Access until", accessEndLabel(candidate.accessExpiresAt)],
+            [
+              "Access until",
+              candidate.showAccessEnd ? (
+                accessEndLabel(candidate.accessExpiresAt)
+              ) : (
+                <span key="access">
+                  {accessEndLabel(candidate.accessExpiresAt)}
+                  <span className="block text-xs font-normal text-slate-600">Date hidden from candidate</span>
+                </span>
+              ),
+            ],
             ["Last login", candidate.lastLoginAt ? formatUkDateTime(candidate.lastLoginAt) : "No logins recorded"],
             ["Assigned test type", candidate.assigned.name],
             ["Current test type", candidate.current.name],

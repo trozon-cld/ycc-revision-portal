@@ -1,4 +1,4 @@
-import { accessBaseDate, formatUkDate } from "@/lib/candidates/access";
+import { currentEndDay, formatUkDate } from "@/lib/candidates/access";
 import type { SigninFlag } from "@/lib/candidates/signins";
 import type { RowCandidate } from "./candidate-row-actions";
 
@@ -13,6 +13,7 @@ export function toRowCandidate(candidate: {
   adminId: string;
   isBlocked: boolean;
   accessExpiresAt: Date | string | null;
+  showAccessEnd: boolean;
   signinFlag: SigninFlag;
 }): RowCandidate {
   const expiresAt = candidate.accessExpiresAt;
@@ -28,8 +29,12 @@ export function toRowCandidate(candidate: {
         : `${candidate.currentTestTypeName} (assigned: ${candidate.testTypeName})`,
     adminId: candidate.adminId,
     isBlocked: candidate.isBlocked,
-    expiryLabel: expiresAt ? `${isExpired ? "Expired on" : "Expires"} ${formatUkDate(expiresAt)}` : "Lifetime access (no end date)",
-    accessBase: accessBaseDate(expiresAt),
+    expiryLabel: `${expiresAt ? `${isExpired ? "Expired on" : "Expires"} ${formatUkDate(expiresAt)}` : "No end date"} · ${
+      candidate.showAccessEnd ? "shown to the candidate" : "not shown to the candidate"
+    }`,
+    currentEnd: currentEndDay(expiresAt),
+    currentEndLabel: expiresAt ? `until ${formatUkDate(expiresAt)}` : "no end date",
+    showAccessEnd: candidate.showAccessEnd,
     signinFlag: candidate.signinFlag,
   };
 }

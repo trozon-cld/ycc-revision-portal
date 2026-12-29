@@ -46,9 +46,9 @@ export default async function CandidateHomePage({ searchParams }: PageProps<"/da
       : null;
   const handbookShare = progress && progress.handbook.done > 0 && progress.handbook.total > 0 ? donePercent(progress.handbook.done, progress.handbook.total) : null;
 
-  const daysLeft = home.accessExpiresAt ? daysLeftUk(home.accessExpiresAt) : null;
-  const expiryLabel = home.accessExpiresAt
-    ? formatUkDate(home.accessExpiresAt, "long")
+  const daysLeft = home.shownAccessEnd ? daysLeftUk(home.shownAccessEnd) : null;
+  const expiryLabel = home.shownAccessEnd
+    ? formatUkDate(home.shownAccessEnd, "long")
     : null;
   const warn = daysLeft !== null && daysLeft <= ACCESS_WARNING_DAYS;
   const greetingName = firstName(home.name);
