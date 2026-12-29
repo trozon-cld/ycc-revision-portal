@@ -1,13 +1,24 @@
 // Candidate access ends at the end of the chosen day, UK time (CITB is a UK test).
 
 export const ACCESS_TIME_ZONE = "Europe/London";
-export const ACCESS_PRESET_DAYS = [30, 60, 90] as const;
-export const DEFAULT_ACCESS_DAYS = 30;
-// Choose a date (and presets) can end access at most this many years from today; Lifetime has no end date.
+// Length choices, all counted from today: days, or months (2.5 years = 30 months).
+export const ACCESS_PRESETS = [
+  { value: "30", label: "30 days", days: 30 },
+  { value: "60", label: "60 days", days: 60 },
+  { value: "90", label: "90 days", days: 90 },
+  { value: "30m", label: "2.5 years", months: 30 },
+] as const;
+export const DEFAULT_ACCESS_PRESET = "30";
+// Change access length only: keep the current end date (e.g. to change just whether it is shown).
+export const KEEP_ACCESS = "keep";
+// Choose a date can end access at most this many years from today (a guard against typos, not a limit on access).
 export const MAX_ACCESS_YEARS = 5;
-export const LIFETIME = "lifetime";
-export const LIFETIME_LABEL = "Lifetime";
-const TOO_FAR = `more than ${MAX_ACCESS_YEARS} years from today`;
+// Old accounts may have no end date (access never ends); new ones always get one.
+export const NO_END_LABEL = "No end date";
+// Staff see "Expires soon" (and can filter) this many days before access ends.
+export const EXPIRES_SOON_DAYS = 30;
+// The candidate-side choice of whether the end date (and its warnings) is shown; Do not show by default.
+export const SHOW_ACCESS_END_FIELD = "showAccessEnd";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -36,12 +47,23 @@ export function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-// The same day `years` later (28 Feb when that day is 29 Feb in a year that has none).
-export function addYears(date: string, years: number): string {
+// The same day `months` later (the month's last day when it has no such day, e.g. 31 Aug + 6 months = 28 Feb).
+export function addMonths(date: string, months: number): string {
   const [year, month, day] = date.split("-").map(Number);
-  const value = new Date(Date.UTC(year + years, month - 1, day));
+  const value = new Date(Date.UTC(year, month - 1 + months, day));
   if (value.getUTCDate() !== day) value.setUTCDate(0);
   return value.toISOString().slice(0, 10);
+}
+
+export function addYears(date: string, years: number): string {
+  return addMonths(date, years * 12);
+}
+
+type Preset = (typeof ACCESS_PRESETS)[number];
+
+// The day a length choice ends on, counted from `from` (today).
+export function presetEnd(preset: Preset, from: string): string {
+  return "days" in preset ? addDays(from, preset.days) : addMonths(from, preset.months);
 }
 
 export function customDateBounds() {
@@ -49,20 +71,25 @@ export function customDateBounds() {
   return { min: addDays(today, 1), max: addYears(today, MAX_ACCESS_YEARS) };
 }
 
-// Presets count from `base` (today, or a later current end date when access is extended). Lifetime: date null.
+// The new end day from the form: null = keep the current one (Change access length only). Length choices count from
+// today and never end earlier than `currentEnd` (the current UK end day); Choose a date may, on purpose.
 export function resolveAccessEndDate(
   formData: FormData,
-  base: string = todayInUk()
+  currentEnd: string | null = null,
+  allowKeep = false
 ): { date: string | null } | { error: string } {
   const length = String(formData.get("accessLength") ?? "");
+  const today = todayInUk();
   const { min, max } = customDateBounds();
-  if (length === LIFETIME) return { date: null };
+  if (allowKeep && length === KEEP_ACCESS) return { date: null };
 
-  const presetDays = ACCESS_PRESET_DAYS.find((days) => String(days) === length);
-  if (presetDays) {
-    const date = addDays(base, presetDays);
-    if (date > max) {
-      return { error: `That would end access on ${formatUkDate(dateOnly(date))}, ${TOO_FAR}. Choose a shorter length or a date.` };
+  const preset = ACCESS_PRESETS.find((choice) => choice.value === length);
+  if (preset) {
+    const date = presetEnd(preset, today);
+    if (currentEnd && date < currentEnd) {
+      return {
+        error: `${preset.label} from today ends on ${formatUkDate(dateOnly(date))}, earlier than the current end date (${formatUkDate(dateOnly(currentEnd))}). To shorten access on purpose, choose a date.`,
+      };
     }
     return { date };
   }
@@ -84,17 +111,23 @@ export function resolveAccessEndDate(
   return { date };
 }
 
-// The UK day access ends on (YYYY-MM-DD), or today if that has passed or there is none: presets add to it.
-export function accessBaseDate(expiresAt: string | Date | null): string {
-  const today = todayInUk();
-  if (!expiresAt) return today;
-  const end = ukDay(expiresAt);
-  return end > today ? end : today;
+// "yes" or "no" from the form's radio buttons.
+export function resolveShowAccessEnd(formData: FormData): { show: boolean } | { error: string } {
+  const value = String(formData.get(SHOW_ACCESS_END_FIELD) ?? "");
+  if (value === "yes" || value === "no") return { show: value === "yes" };
+  return { error: "Choose whether the candidate sees their end date." };
 }
 
-// Staff pages and the log: the end date, or "Lifetime" when there is none.
+// The UK day access ends on (YYYY-MM-DD), if it has one and it hasn't passed.
+export function currentEndDay(expiresAt: string | Date | null): string | null {
+  if (!expiresAt) return null;
+  const end = ukDay(expiresAt);
+  return end >= todayInUk() ? end : null;
+}
+
+// Staff pages and the log: the end date, or "No end date" for old accounts without one.
 export function accessEndLabel(value: string | Date | null): string {
-  return value ? formatUkDate(value) : LIFETIME_LABEL;
+  return value ? formatUkDate(value) : NO_END_LABEL;
 }
 
 // A YYYY-MM-DD day as a Date at midday UTC, so formatting in UK time shows that same day.
@@ -132,6 +165,11 @@ export function formatUkTime(value: string | Date): string {
 // Whether access has already ended (no end date: never).
 export function accessEnded(expiresAt: string | Date | null): boolean {
   return expiresAt !== null && new Date(expiresAt).getTime() <= Date.now();
+}
+
+// Access is still on but ends within EXPIRES_SOON_DAYS UK days.
+export function expiresSoon(expiresAt: string | Date | null): boolean {
+  return expiresAt !== null && !accessEnded(expiresAt) && daysLeftUk(expiresAt) < EXPIRES_SOON_DAYS;
 }
 
 // Whole days left before access ends, counted in UK days (0 on the last day).

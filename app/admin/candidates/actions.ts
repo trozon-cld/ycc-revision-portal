@@ -9,7 +9,7 @@ import type { SessionPayload } from "@/lib/auth/jwt";
 import { getErrorCode, withTransaction } from "@/lib/db/transaction";
 import { logActivity } from "@/lib/audit/log";
 import { NO_NAME, normaliseName, validateName } from "@/lib/users/name";
-import { accessBaseDate, accessEndLabel, accessEndSql, resolveAccessEndDate } from "@/lib/candidates/access";
+import { accessEndLabel, accessEndSql, currentEndDay, resolveAccessEndDate, resolveShowAccessEnd } from "@/lib/candidates/access";
 import { isUuid } from "@/lib/ids";
 import { settleMocks } from "@/lib/mock/attempts";
 import { BCRYPT_COST, DUPLICATE_EMAIL, EMAIL_PATTERN, EMAIL_TOO_LONG, isPasswordTooLong, MAX_EMAIL_LENGTH, MIN_PASSWORD_LENGTH, PASSWORD_TOO_LONG } from "@/lib/users/credentials";
@@ -27,6 +27,7 @@ interface OwnedCandidate {
   test_type_name: string;
   current_test_type_name: string;
   access_expires_at: string | null;
+  show_access_end: boolean;
   is_blocked: boolean;
 }
 
@@ -65,6 +66,10 @@ export async function createCandidate(
   if ("error" in access) {
     return { error: access.error };
   }
+  const visibility = resolveShowAccessEnd(formData);
+  if ("error" in visibility) {
+    return { error: visibility.error };
+  }
 
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST);
 
@@ -73,11 +78,11 @@ export async function createCandidate(
       const { rows } = await client.query<{ id: string; access_expires_at: string | null }>(
         `insert into users
            (email, password_hash, role, test_type_id, current_test_type_id, admin_id,
-            access_start_at, access_expires_at, is_blocked, full_name)
+            access_start_at, access_expires_at, show_access_end, is_blocked, full_name)
          values
-           ($1, $2, 'candidate', $3, $3, $4, now(), ${accessEndSql("$5")}, false, $6)
+           ($1, $2, 'candidate', $3, $3, $4, now(), ${accessEndSql("$5")}, $7, false, $6)
          returning id, access_expires_at`,
-        [email, passwordHash, testTypeId, session.sub, access.date, name]
+        [email, passwordHash, testTypeId, session.sub, access.date, name, visibility.show]
       );
       await logActivity(
         client,
@@ -88,6 +93,7 @@ export async function createCandidate(
           name,
           testType: await testTypeName(client, testTypeId),
           accessUntil: accessEndLabel(rows[0].access_expires_at),
+          endDateShown: visibility.show ? "Yes" : "No",
         }
       );
     });
@@ -233,25 +239,31 @@ export async function updateCandidateAccess(
   const session = await requireRole(["admin"]);
 
   return changeOwnCandidate(session, formData, async (client, id, candidate) => {
-    // Presets add to the current end date (or today, if it has passed), read under the row lock.
-    const access = resolveAccessEndDate(formData, accessBaseDate(candidate.access_expires_at));
+    // Lengths count from today and never end earlier than the current end date (read under the row lock).
+    const access = resolveAccessEndDate(formData, currentEndDay(candidate.access_expires_at), true);
     if ("error" in access) return access.error;
-    // The same end date again changes nothing, so nothing is written or logged.
+    const visibility = resolveShowAccessEnd(formData);
+    if ("error" in visibility) return visibility.error;
+    // Saving what is already there changes nothing, so nothing is written or logged.
     const { rows } = await client.query<{ access_expires_at: string | null }>(
-      `update users set access_expires_at = ${accessEndSql("$2")}
-       where id = $1 and access_expires_at is distinct from ${accessEndSql("$2")}
+      `update users set access_expires_at = coalesce(${accessEndSql("$2")}, access_expires_at), show_access_end = $3
+       where id = $1
+         and (access_expires_at is distinct from coalesce(${accessEndSql("$2")}, access_expires_at) or show_access_end <> $3)
        returning access_expires_at`,
-      [id, access.date]
+      [id, access.date, visibility.show]
     );
     if (!rows[0]) return;
+    const dateChanged = accessEndLabel(candidate.access_expires_at) !== accessEndLabel(rows[0].access_expires_at);
+    const shownChanged = candidate.show_access_end !== visibility.show;
+    const yesNo = (value: boolean) => (value ? "Yes" : "No");
     await logActivity(
       client,
       session,
       "candidate.access_changed",
       { type: "candidate", id, label: candidate.email },
       {
-        from: accessEndLabel(candidate.access_expires_at),
-        to: accessEndLabel(rows[0].access_expires_at),
+        ...(dateChanged ? { from: accessEndLabel(candidate.access_expires_at), to: accessEndLabel(rows[0].access_expires_at) } : {}),
+        ...(shownChanged ? { endDateShown: `${yesNo(candidate.show_access_end)} → ${yesNo(visibility.show)}` } : {}),
       }
     );
   });
@@ -408,7 +420,7 @@ async function changeOwnCandidate(
     result = await withTransaction<CandidateActionState>(async (client) => {
       const { rows } = await client.query<OwnedCandidate>(
         `select u.email, u.full_name, u.test_type_id, c.name as test_type_name, cc.name as current_test_type_name,
-                u.access_expires_at, u.is_blocked
+                u.access_expires_at, u.show_access_end, u.is_blocked
          from users u
          join test_types c on c.id = u.test_type_id
          join test_types cc on cc.id = u.current_test_type_id

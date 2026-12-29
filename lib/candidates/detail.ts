@@ -16,6 +16,7 @@ export type CandidateDetail = {
   testAreaTestTypes: SwitchableTestType[];
   isBlocked: boolean;
   accessExpiresAt: Date | null;
+  showAccessEnd: boolean;
   lastLoginAt: Date | null;
   // Listen's language code, chosen by the candidate on their Account page.
   language: string;
@@ -39,12 +40,13 @@ export async function loadCandidateDetail(candidateId: string, viewer: SessionPa
     current_name: string;
     is_blocked: boolean;
     access_expires_at: Date | null;
+    show_access_end: boolean;
     last_login_at: Date | null;
     preferred_language: string;
   }>(
     `select u.id, u.email, u.full_name, a.id as admin_id, a.full_name as admin_name, a.email as admin_email,
             asg.id as assigned_id, asg.name as assigned_name, cur.id as current_id, cur.name as current_name,
-            u.is_blocked, u.access_expires_at, u.preferred_language,
+            u.is_blocked, u.access_expires_at, u.show_access_end, u.preferred_language,
             ${LAST_LOGIN_SQL} as last_login_at
      from users u
      join users a on a.id = u.admin_id
@@ -66,6 +68,7 @@ export async function loadCandidateDetail(candidateId: string, viewer: SessionPa
     testAreaTestTypes: testArea,
     isBlocked: row.is_blocked,
     accessExpiresAt: row.access_expires_at,
+    showAccessEnd: row.show_access_end,
     lastLoginAt: row.last_login_at,
     language: row.preferred_language,
   };

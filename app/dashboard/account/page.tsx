@@ -65,10 +65,10 @@ export default async function AccountPage() {
               <dt className={LABEL}>Email</dt>
               <dd className={VALUE}>{home.email}</dd>
             </div>
-            {home.accessExpiresAt && (
+            {home.shownAccessEnd && (
               <div className={ROW}>
                 <dt className={LABEL}>Access until</dt>
-                <dd className={VALUE}>{formatUkDate(home.accessExpiresAt, "long")}</dd>
+                <dd className={VALUE}>{formatUkDate(home.shownAccessEnd, "long")}</dd>
               </div>
             )}
           </dl>

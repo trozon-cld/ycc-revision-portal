@@ -65,6 +65,8 @@ create table users (
   -- The candidate tapped "I understand" on the warning (a warning is waiting while this is older than warned_at).
   warning_acknowledged_at timestamptz,
   warning_count smallint not null default 0 constraint users_warning_count_check check (warning_count >= 0),
+  -- Candidates only: false = no "Access until" and no ending-soon warnings on their pages (staff always see the date).
+  show_access_end boolean not null default false,
   constraint users_candidate_fields_check check (
     (role = 'candidate' and test_type_id is not null and admin_id is not null)
     or (role <> 'candidate' and admin_id is null)
@@ -872,4 +874,7 @@ insert into schema_migrations (name) values
   ('0044_database_backups'),
   ('0045_test_area_handbooks'),
   ('0046_signin_monitoring'),
-  ('0047_test_area_booking_links');
+  ('0047_test_area_booking_links'),
+  ('0048_access_end_visibility'),
+  -- 0049 is a one-off data fix of live candidates' end dates; a new database has none to fix.
+  ('0049_fix_candidate_access_dates');

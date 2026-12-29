@@ -35,7 +35,10 @@ export interface RowCandidate {
   isBlocked: boolean;
   expiryLabel: string;
   // YYYY-MM-DD that access presets add to (the current end date, or today once it has passed).
-  accessBase: string;
+  // The current end day if it hasn't passed (lengths ending earlier are greyed out), and whether it is shown.
+  currentEnd: string | null;
+  currentEndLabel: string;
+  showAccessEnd: boolean;
   signinFlag: SigninFlag;
 }
 
@@ -181,7 +184,7 @@ export function AdminCandidateActions({
             label="New access length"
             minDate={minDate}
             maxDate={maxDate}
-            base={candidate.accessBase}
+            change={{ currentEnd: candidate.currentEnd, currentLabel: candidate.currentEndLabel, showEnd: candidate.showAccessEnd }}
           />
         </ActionForm>
       ),

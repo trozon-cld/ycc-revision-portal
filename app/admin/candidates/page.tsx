@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/guard";
 import { pool } from "@/lib/db/pool";
-import { accessEndLabel, accessEnded, customDateBounds, formatUkDate } from "@/lib/candidates/access";
+import { EXPIRES_SOON_DAYS, accessEndLabel, accessEnded, customDateBounds, expiresSoon, formatUkDate } from "@/lib/candidates/access";
 import { uuidOrNull } from "@/lib/ids";
 import { firstParam } from "@/lib/params";
 import { escapeLike } from "@/lib/db/like";
@@ -20,6 +20,7 @@ import { toRowCandidate } from "./row-candidate";
 import { FlashToast } from "@/components/admin/flash-toast";
 import { CandidateStatusBadge, SigninFlagBadge } from "./status-badge";
 import Link from "next/link";
+import { Badge } from "@/components/admin/badge";
 import { warnNoteClass } from "@/components/admin/styles";
 import { SIGNIN_FLAG } from "@/lib/limits";
 import { SIGNINS_FLAGGED_SQL, SIGNIN_FLAG_SQL, type SigninFlag } from "@/lib/candidates/signins";
@@ -42,6 +43,7 @@ interface CandidateRow {
   admin_email: string;
   admin_name: string | null;
   access_expires_at: string | null;
+  show_access_end: boolean;
   is_blocked: boolean;
   // The latest ended mock test in the current test type, if any.
   mock_right: number | null;
@@ -52,7 +54,7 @@ interface CandidateRow {
 }
 
 const PAGE_SIZE = 50;
-const STATUSES = ["active", "expired", "blocked", "signins"] as const;
+const STATUSES = ["active", "expiring", "expired", "blocked", "signins"] as const;
 type Status = (typeof STATUSES)[number];
 
 export default async function CandidatesPage({ searchParams }: PageProps<"/admin/candidates">) {
@@ -79,6 +81,8 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
               or ($4::text = 'expired' and not u.is_blocked and u.access_expires_at <= now())
               or ($4::text = 'active' and not u.is_blocked
                   and (u.access_expires_at is null or u.access_expires_at > now()))
+              or ($4::text = 'expiring' and not u.is_blocked and u.access_expires_at > now()
+                  and u.access_expires_at < now() + interval '${EXPIRES_SOON_DAYS} days')
               or ($4::text = 'signins' and ${SIGNINS_FLAGGED_SQL}))`;
   const filterValues = [ownerFilter, search ? escapeLike(search) : null, testTypeFilter, status];
   // Flagged candidates of this Admin (all for the Superadmin), for the note above the list.
@@ -98,7 +102,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
   const loadPage = () =>
     pool.query<CandidateRow>(
       `select u.id, u.email, u.full_name, u.test_type_id, c.name as test_type_name, cc.name as current_test_type_name,
-              u.admin_id, a.email as admin_email, a.full_name as admin_name, u.access_expires_at, u.is_blocked,
+              u.admin_id, a.email as admin_email, a.full_name as admin_name, u.access_expires_at, u.show_access_end, u.is_blocked,
               lm.right_count as mock_right, lm.out_of as mock_out_of, ${LAST_LOGIN_SQL} as last_login_at,
               exists (select 1 from mock_attempts a where a.user_id = u.id and ${STALE_MOCK_SQL}) as stale_mock,
               ${SIGNIN_FLAG_SQL} as signin_flag
@@ -172,6 +176,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
           <option value="active">Active</option>
           <option value="expired">Expired</option>
           <option value="blocked">Blocked</option>
+          <option value="expiring">Expiring in the next {EXPIRES_SOON_DAYS} days</option>
           <option value="signins">Unusual sign-ins</option>
         </FilterSelect>
         {isSuperadmin && (
@@ -205,6 +210,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
             adminId: candidate.admin_id,
             isBlocked: candidate.is_blocked,
             accessExpiresAt: expiresAt,
+            showAccessEnd: candidate.show_access_end,
             signinFlag: candidate.signin_flag,
           });
 
@@ -226,6 +232,11 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/admin
               )}
               <Cell label="Status">
                 <CandidateStatusBadge isBlocked={candidate.is_blocked} isExpired={isExpired} />
+                {!candidate.is_blocked && expiresSoon(expiresAt) && (
+                  <span className="mt-1 block">
+                    <Badge tone="warning">Expires soon</Badge>
+                  </span>
+                )}
                 {candidate.signin_flag && (
                   <span className="mt-1 block">
                     <SigninFlagBadge flag={candidate.signin_flag} />

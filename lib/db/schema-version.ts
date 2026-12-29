@@ -2,7 +2,7 @@ import { pool } from "./pool";
 import { getErrorCode } from "./transaction";
 
 // The newest migration this code needs. Raise it in every delivery that adds a migration (supabase/migrations).
-export const EXPECTED_MIGRATION = "0047_test_area_booking_links";
+export const EXPECTED_MIGRATION = "0049_fix_candidate_access_dates";
 
 export type SchemaStatus =
   | { state: "current"; latest: string }
