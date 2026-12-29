@@ -28,7 +28,7 @@ export function toRowCandidate(candidate: {
         : `${candidate.currentTestTypeName} (assigned: ${candidate.testTypeName})`,
     adminId: candidate.adminId,
     isBlocked: candidate.isBlocked,
-    expiryLabel: expiresAt ? `${isExpired ? "Expired on" : "Expires"} ${formatUkDate(expiresAt)}` : "No expiry set",
+    expiryLabel: expiresAt ? `${isExpired ? "Expired on" : "Expires"} ${formatUkDate(expiresAt)}` : "Lifetime access (no end date)",
     accessBase: accessBaseDate(expiresAt),
     signinFlag: candidate.signinFlag,
   };

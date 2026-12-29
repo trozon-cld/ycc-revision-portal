@@ -65,10 +65,12 @@ export default async function AccountPage() {
               <dt className={LABEL}>Email</dt>
               <dd className={VALUE}>{home.email}</dd>
             </div>
-            <div className={ROW}>
-              <dt className={LABEL}>Access until</dt>
-              <dd className={VALUE}>{home.accessExpiresAt ? formatUkDate(home.accessExpiresAt, "long") : "No end date"}</dd>
-            </div>
+            {home.accessExpiresAt && (
+              <div className={ROW}>
+                <dt className={LABEL}>Access until</dt>
+                <dd className={VALUE}>{formatUkDate(home.accessExpiresAt, "long")}</dd>
+              </div>
+            )}
           </dl>
           <p className="mt-4 text-base text-muted">To change these, please contact your Admin.</p>
         </section>

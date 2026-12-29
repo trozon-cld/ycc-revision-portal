@@ -3,7 +3,11 @@
 export const ACCESS_TIME_ZONE = "Europe/London";
 export const ACCESS_PRESET_DAYS = [30, 60, 90] as const;
 export const DEFAULT_ACCESS_DAYS = 30;
-export const MAX_ACCESS_DAYS = 365;
+// Choose a date (and presets) can end access at most this many years from today; Lifetime has no end date.
+export const MAX_ACCESS_YEARS = 5;
+export const LIFETIME = "lifetime";
+export const LIFETIME_LABEL = "Lifetime";
+const TOO_FAR = `more than ${MAX_ACCESS_YEARS} years from today`;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -32,24 +36,33 @@ export function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
-export function customDateBounds() {
-  const today = todayInUk();
-  return { min: addDays(today, 1), max: addDays(today, MAX_ACCESS_DAYS) };
+// The same day `years` later (28 Feb when that day is 29 Feb in a year that has none).
+export function addYears(date: string, years: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year + years, month - 1, day));
+  if (value.getUTCDate() !== day) value.setUTCDate(0);
+  return value.toISOString().slice(0, 10);
 }
 
-// Presets count from `base` (today, or a later current end date when access is extended).
+export function customDateBounds() {
+  const today = todayInUk();
+  return { min: addDays(today, 1), max: addYears(today, MAX_ACCESS_YEARS) };
+}
+
+// Presets count from `base` (today, or a later current end date when access is extended). Lifetime: date null.
 export function resolveAccessEndDate(
   formData: FormData,
   base: string = todayInUk()
-): { date: string } | { error: string } {
+): { date: string | null } | { error: string } {
   const length = String(formData.get("accessLength") ?? "");
   const { min, max } = customDateBounds();
+  if (length === LIFETIME) return { date: null };
 
   const presetDays = ACCESS_PRESET_DAYS.find((days) => String(days) === length);
   if (presetDays) {
     const date = addDays(base, presetDays);
     if (date > max) {
-      return { error: `That would end access on ${formatUkDate(dateOnly(date))}, more than 1 year from today. Choose a shorter length or a date.` };
+      return { error: `That would end access on ${formatUkDate(dateOnly(date))}, ${TOO_FAR}. Choose a shorter length or a date.` };
     }
     return { date };
   }
@@ -66,7 +79,7 @@ export function resolveAccessEndDate(
     return { error: "The end date must be after today." };
   }
   if (date > max) {
-    return { error: "The end date can be at most 1 year from today." };
+    return { error: `The end date can be at most ${MAX_ACCESS_YEARS} years from today.` };
   }
   return { date };
 }
@@ -77,6 +90,11 @@ export function accessBaseDate(expiresAt: string | Date | null): string {
   if (!expiresAt) return today;
   const end = ukDay(expiresAt);
   return end > today ? end : today;
+}
+
+// Staff pages and the log: the end date, or "Lifetime" when there is none.
+export function accessEndLabel(value: string | Date | null): string {
+  return value ? formatUkDate(value) : LIFETIME_LABEL;
 }
 
 // A YYYY-MM-DD day as a Date at midday UTC, so formatting in UK time shows that same day.

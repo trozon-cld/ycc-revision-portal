@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
 import { testTypeListen, languageName, listeningLanguageIn } from "@/lib/voice/language-store";
-import { accessEnded, customDateBounds, formatUkDate, formatUkDateTime } from "@/lib/candidates/access";
+import { accessEndLabel, accessEnded, customDateBounds, formatUkDateTime } from "@/lib/candidates/access";
 import { loadCandidateDetail } from "@/lib/candidates/detail";
 import { candidateProgressPath } from "@/lib/candidates/paths";
 import { countOf, formatDuration } from "@/lib/format";
@@ -152,7 +152,7 @@ export default async function CandidateProgressPage({ params, searchParams }: Pa
                 <SigninFlagBadge flag={signins.flag} />
               </span>,
             ],
-            ["Access until", candidate.accessExpiresAt ? formatUkDate(candidate.accessExpiresAt) : "No expiry"],
+            ["Access until", accessEndLabel(candidate.accessExpiresAt)],
             ["Last login", candidate.lastLoginAt ? formatUkDateTime(candidate.lastLoginAt) : "No logins recorded"],
             ["Assigned test type", candidate.assigned.name],
             ["Current test type", candidate.current.name],
